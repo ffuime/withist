@@ -77,7 +77,7 @@ struct EditorSheet: View {
                             Text(placeID == nil ? "場所を紐付ける" : placeName ?? "場所を紐付け済み")
                         } icon: {
                             QIcon(name: "map-pin", style: placeID == nil ? .outline : .fill, size: 22)
-                                .foregroundStyle(Color.accentColor)
+                                .foregroundStyle(Color.brand)
                         }
                     }
                     if placeID != nil {

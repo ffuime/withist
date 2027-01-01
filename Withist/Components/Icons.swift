@@ -86,6 +86,8 @@ struct Chip: View {
 }
 
 extension Color {
+    /// ブランドカラー。緑寄りの青
+    static let brand = Color("AccentColor")
     /// 白い文字を載せる面に使うブランドカラー
     static let brandFill = Color("BrandFill")
 }

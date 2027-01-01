@@ -93,6 +93,7 @@ struct ListScreen: View {
         return List(shown) { item in
             NavigationLink(value: item.id) { ItemRow(item: item) }
                 .navigationLinkIndicatorVisibility(.hidden)
+                .listRowSeparator(item.id == shown.first?.id ? .hidden : .automatic, edges: .top)
                 .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
                 .swipeActions(edge: .leading, allowsFullSwipe: true) {
                     if kind == .wish { achieveButton(item) }
@@ -167,7 +168,7 @@ struct ListScreen: View {
     private var emptyView: some View {
         ContentUnavailableView {
             VStack(spacing: 14) {
-                QIcon(name: kind.icon, size: 52).foregroundStyle(Color.accentColor)
+                QIcon(name: kind.icon, size: 52).foregroundStyle(Color.brand)
                 Text(emptyTitle)
             }
         } description: {

@@ -6,10 +6,15 @@ import SwiftUI
 enum Demo {
     static let isOn = ProcessInfo.processInfo.arguments.contains("-demo")
 
+    @MainActor private static func empty(_ name: String) -> ModelContainer {
+        let container = try! ModelContainer(for: Item.self, Genre.self, configurations: ModelConfiguration(name, isStoredInMemoryOnly: true))
+        Seed.run(container.mainContext, force: true)
+        return container
+    }
+
     @MainActor static func container() -> ModelContainer {
-        let container = try! ModelContainer(for: Item.self, Genre.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
-        let context = container.mainContext
-        Seed.run(context, force: true)
+        let original = empty("original")
+        let context = original.mainContext
         let genres = Dictionary(((try? context.fetch(FetchDescriptor<Genre>())) ?? []).map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
         var time = Date()
         func add(_ kind: Kind, _ title: String, _ memo: String, _ genre: String?, place: String? = nil, date: Date? = nil) -> Item {
@@ -36,7 +41,11 @@ enum Demo {
             "demo-wide": PlacePhoto(image: picture(.init(width: 1200, height: 750), [.systemTeal, .systemGreen]), credit: "見本の撮影者"),
             "demo-tall": PlacePhoto(image: picture(.init(width: 800, height: 1100), [.systemOrange, .systemBrown]), credit: "見本の撮影者"),
         ])
-        return container
+        // 一度書き出して別の入れ物に読み込み、バックアップの往復も一緒に確かめる
+        let restored = empty("restored")
+        let count = try! Backup.restore(Backup.export(context), into: restored.mainContext)
+        precondition(count == 12 && (try! restored.mainContext.fetchCount(FetchDescriptor<Genre>())) == 12)
+        return restored
     }
 
     private static func picture(_ size: CGSize, _ colors: [UIColor]) -> UIImage {

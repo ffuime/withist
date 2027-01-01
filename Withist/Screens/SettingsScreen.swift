@@ -88,7 +88,7 @@ struct SettingsScreen: View {
         Label {
             Text(title).foregroundStyle(Color.primary)
         } icon: {
-            QIcon(name: icon, size: 22).foregroundStyle(Color.accentColor)
+            QIcon(name: icon, size: 22).foregroundStyle(Color.brand)
         }
     }
 

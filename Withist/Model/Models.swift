@@ -87,7 +87,7 @@ enum Tint: String, CaseIterable, Identifiable {
 
     var color: Color {
         switch self {
-        case .brand: .accentColor
+        case .brand: .brand
         case .teal: .teal
         case .green: .green
         case .yellow: .yellow

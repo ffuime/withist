@@ -21,7 +21,7 @@ struct AchieveSheet: View {
                     .lineLimit(2)
 
                 PhotosPicker(selection: $selection, matching: .images) {
-                    Color(.secondarySystemFill)
+                    Color(.secondarySystemBackground)
                         .overlay {
                             if let preview {
                                 Image(uiImage: preview).resizable().scaledToFill()
@@ -32,7 +32,7 @@ struct AchieveSheet: View {
                                     QIcon(name: "image-plus", size: 40)
                                     Text("写真を添える(なくてもOK)").font(.subheadline.weight(.medium))
                                 }
-                                .foregroundStyle(Color.accentColor)
+                                .foregroundStyle(Color.brand)
                             }
                         }
                         .clipShape(.rect(cornerRadius: 18))
@@ -80,6 +80,7 @@ struct AchieveSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .presentationBackground(Color(.systemBackground))
         .task(id: selection) { await load() }
     }
 

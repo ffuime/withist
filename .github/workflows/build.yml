@@ -3,6 +3,7 @@ name: Build
 on:
   push:
     branches: [main]
+    paths-ignore: ['**.md']
   pull_request:
   workflow_dispatch:
 
@@ -16,13 +17,14 @@ concurrency:
 jobs:
   ipa:
     name: IPA (署名なし)
-    runs-on: macos-26
-    timeout-minutes: 30
+    runs-on: xcode-27
+    timeout-minutes: 20
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: ビルド
         run: |
-          set -o pipefail
           xcodebuild build -project Withist.xcodeproj -scheme Withist -configuration Release \
             -destination 'generic/platform=iOS' -derivedDataPath build \
             CURRENT_PROJECT_VERSION=${{ github.run_number }} CODE_SIGNING_ALLOWED=NO -quiet
@@ -31,31 +33,53 @@ jobs:
           mkdir Payload
           cp -R build/Build/Products/Release-iphoneos/Withist.app Payload/
           zip -qry Withist.ipa Payload
-          plutil -p Payload/Withist.app/Info.plist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: Withist-ipa
           path: Withist.ipa
           if-no-files-found: error
 
+  # 同時に動かせるmacOSは5台まで。IPAと合わせてちょうど収まるように分ける
   screens:
-    name: 画面の確認
-    runs-on: macos-26
-    timeout-minutes: 45
+    name: 操作の確認 (iOS ${{ matrix.ios }}-${{ matrix.part }})
+    runs-on: ${{ matrix.ios == 27 && 'xcode-27' || 'macos-26' }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        ios: [26, 27]
+        part: [a, b]
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_${{ matrix.ios == 27 && '27.2' || '26.6' }}.app/Contents/Developer
+      TESTS: ${{ matrix.part == 'a' && 'testListFilterAndDetail testAchieveWithPhoto' || 'testSwipes testAddPreciousAndSettings' }}
+      TEST_RUNNER_SHOTS_DIR: ${{ github.workspace }}/shots
     steps:
-      - uses: actions/checkout@v5
-      - name: シミュレータで操作を通す
-        env:
-          TEST_RUNNER_SHOTS_DIR: ${{ github.workspace }}/shots
+      - uses: actions/checkout@v7
+      - name: シミュレータを起動し始める
         run: |
           mkdir shots
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          found = [(r, d["udid"]) for r, ds in json.load(sys.stdin)["devices"].items()
+                   if "iOS-${{ matrix.ios }}" in r for d in ds if d["name"] == "iPhone 17"]
+          print(max(found)[1])')
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID"
+      - name: ビルド
+        run: |
+          xcodebuild build-for-testing -project Withist.xcodeproj -scheme Withist \
+            -destination "id=$UDID" -derivedDataPath build -quiet
+      - name: 起動を待つ
+        run: xcrun simctl bootstatus "$UDID"
+      - name: 操作を通す
+        run: |
           set -o pipefail
-          xcodebuild test -project Withist.xcodeproj -scheme Withist \
-            -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath build \
-            -resultBundlePath result.xcresult -parallel-testing-enabled NO 2>&1 \
-            | grep -vE '^\s*(cd|export|builtin-|/Applications)' | grep -E 'error:|warning:.*Withist/|Test Case|TEST|\*\*|failed'
-      - uses: actions/upload-artifact@v4
+          xcodebuild test-without-building -project Withist.xcodeproj -scheme Withist \
+            -destination "id=$UDID" -derivedDataPath build -parallel-testing-enabled NO \
+            $(printf -- '-only-testing:WithistUITests/WithistUITests/%s ' $TESTS) 2>&1 \
+            | grep --line-buffered -E 'error:|Test Case|\*\*|Fatal|crash'
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: screenshots
+          name: screenshots-ios${{ matrix.ios }}-${{ matrix.part }}
           path: shots

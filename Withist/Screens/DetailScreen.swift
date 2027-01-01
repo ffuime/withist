@@ -82,7 +82,7 @@ struct DetailScreen: View {
             VStack(spacing: 14) {
                 Label { Text("\(date.japanese)に達成") } icon: { QIcon(name: "check-circle", size: 22) }
                     .font(.headline)
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(Color.brand)
                 Button("未達成に戻す") { withAnimation { item.unachieve() } }
                     .buttonStyle(.glass)
             }

@@ -23,6 +23,7 @@ struct WithistApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
+                .tint(Color.brand)
                 .environment(\.locale, Locale(identifier: "ja_JP"))
         }
         .modelContainer(container)

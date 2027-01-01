@@ -42,7 +42,7 @@ struct PlaceSearchScreen: View {
                 } else if let message {
                     ContentUnavailableView {
                         VStack(spacing: 14) {
-                            QIcon(name: "map-pin", size: 44).foregroundStyle(Color.accentColor)
+                            QIcon(name: "map-pin", size: 44).foregroundStyle(Color.brand)
                             Text("場所を検索")
                         }
                     } description: {

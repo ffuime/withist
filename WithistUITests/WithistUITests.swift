@@ -71,6 +71,25 @@ final class WithistUITests: XCTestCase {
         XCTAssertFalse(row("湖畔のコテージ").exists)
     }
 
+    func testAchieveWithPhoto() {
+        launch("-theme", "light")
+        XCTAssertTrue(row("星がよく見える高原").waitForExistence(timeout: 20))
+        row("星がよく見える高原").tap()
+        XCTAssertTrue(app.buttons["達成"].waitForExistence(timeout: 5))
+        shot("30-detail-icon")
+        app.buttons["達成"].tap()
+        XCTAssertTrue(app.buttons["写真を添える"].waitForExistence(timeout: 5))
+        app.buttons["写真を添える"].tap()
+        let photo = app.scrollViews.images.firstMatch
+        XCTAssertTrue(photo.waitForExistence(timeout: 30))
+        photo.tap()
+        XCTAssertTrue(app.buttons["写真を外す"].waitForExistence(timeout: 30))
+        shot("31-photo-selected")
+        app.buttons["達成にする"].tap()
+        XCTAssertTrue(app.buttons["未達成に戻す"].waitForExistence(timeout: 5))
+        shot("32-detail-photo")
+    }
+
     func testSwipes() {
         launch("-theme", "light")
         let cafe = row("川沿いの喫茶店")
@@ -129,7 +148,9 @@ final class WithistUITests: XCTestCase {
         app.buttons["設定"].firstMatch.tap()
         XCTAssertTrue(app.buttons["ライト"].waitForExistence(timeout: 5))
         shot("24-settings-dark")
-        app.buttons["やりたい"].firstMatch.tap()
+        app.buttons["ライト"].tap()
+        shot("24b-settings-light")
+        row("やりたい").tap()
         XCTAssertTrue(app.buttons["ジャンルを追加"].waitForExistence(timeout: 5))
         shot("25-genres")
         app.buttons["ごはん"].firstMatch.tap()
