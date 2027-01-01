@@ -9,7 +9,7 @@ final class WithistUITests: XCTestCase {
     }
 
     override func tearDown() {
-        if testRun?.hasSucceeded == false { shot("99-failed-\(name.filter(\.isLetter))") }
+        if (testRun?.failureCount ?? 0) > 0 { shot("99-failed-\(name.filter(\.isLetter))") }
     }
 
     private func launch(_ arguments: String...) {
@@ -84,11 +84,11 @@ final class WithistUITests: XCTestCase {
         app.buttons["達成"].tap()
         XCTAssertTrue(app.buttons["写真を添える"].waitForExistence(timeout: 5))
         app.buttons["写真を添える"].tap()
-        let photo = app.scrollViews.images.firstMatch
-        XCTAssertTrue(photo.waitForExistence(timeout: 30))
+        // 選択画面は読み込みに時間がかかる。写真のマス目が出るまで待つ
+        let photo = app.images.matching(NSPredicate(format: "identifier == 'PXGGridLayout-Info' OR label BEGINSWITH 'Photo, '")).firstMatch
+        XCTAssertTrue(photo.waitForExistence(timeout: 90))
         shot("30b-picker")
         photo.tap()
-        shot("30c-picked")
         XCTAssertTrue(app.buttons["写真を外す"].waitForExistence(timeout: 30))
         shot("31-photo-selected")
         app.buttons["達成にする"].tap()
