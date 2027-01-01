@@ -62,7 +62,7 @@ final class WithistUITests: XCTestCase {
 
         // いちばん右のボタンからカテゴリの設定を開く
         let settings = app.buttons["カテゴリの設定"].firstMatch
-        for _ in 0..<6 where !settings.isHittable { dragChips(from: 0.9, to: 0.1) }
+        for _ in 0..<6 where !isOnScreen(settings) { dragChips(from: 0.9, to: 0.1) }
         shot("02c-chips-end")
         settings.tap()
         XCTAssertTrue(app.buttons["カテゴリを追加"].waitForExistence(timeout: 5))
@@ -70,7 +70,7 @@ final class WithistUITests: XCTestCase {
         shot("02d-categories-editing")
         app.buttons["閉じる"].firstMatch.tap()
         XCTAssertTrue(app.buttons["カテゴリを追加"].waitForNonExistence(timeout: 5))
-        for _ in 0..<6 where !app.buttons["すべて"].firstMatch.isHittable { dragChips(from: 0.1, to: 0.9) }
+        for _ in 0..<6 where !isOnScreen(app.buttons["すべて"].firstMatch) { dragChips(from: 0.1, to: 0.9) }
         app.buttons["すべて"].firstMatch.tap()
 
         app.buttons["並び替え"].firstMatch.tap()
@@ -313,6 +313,11 @@ final class WithistUITests: XCTestCase {
         XCTAssertTrue(app.buttons["達成"].waitForExistence(timeout: 15))
         XCTAssertTrue(app.staticTexts["Picnic day"].firstMatch.exists)
         shot("62-opened")
+    }
+
+    /// 画面の外にある要素に isHittable を聞くと失敗になるので、位置で確かめる
+    private func isOnScreen(_ element: XCUIElement) -> Bool {
+        element.exists && !element.frame.isEmpty && app.frame.contains(element.frame)
     }
 
     private func dragChips(from: CGFloat, to: CGFloat) {

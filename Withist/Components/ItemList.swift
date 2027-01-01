@@ -81,6 +81,7 @@ struct ItemList: View {
         }
         Section {
             Button(role: .destructive) { deleting = item } label: { Label("削除", image: "q-trash") }
+                .tint(.red)
         }
     }
 

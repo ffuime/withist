@@ -109,7 +109,7 @@ struct GenreEditor: View {
                 Section("名前") { TextField("カテゴリの名前", text: $name) }
                 Section("色") { TintGrid(selection: $tint) }
                 ForEach(IconCatalog.category, id: \.title) { group in
-                    Section(group.title) { IconGrid(icons: group.icons, style: .duotone, tint: tint, selection: $icon) }
+                    Section("アイコン・\(group.title)") { IconGrid(icons: group.icons, style: .duotone, tint: tint, selection: $icon) }
                 }
             }
             .tint(Color.brand)

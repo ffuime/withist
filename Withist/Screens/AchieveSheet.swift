@@ -18,22 +18,30 @@ struct AchieveSheet: View {
                     .lineLimit(2)
 
                 PhotosPicker(selection: $photo.selection, matching: .images) {
-                    Color(.secondarySystemBackground)
-                        .overlay {
-                            if let image {
-                                Image(uiImage: image).resizable().scaledToFill()
-                            } else if isLoading {
-                                ProgressView()
-                            } else {
-                                VStack(spacing: 10) {
-                                    QIcon(name: "image-plus", size: 40)
-                                    Text("写真を添える(なくてもOK)").font(.subheadline.weight(.medium))
+                    if let image {
+                        // 切り抜いた形がそのまま分かるように、全体を見せる
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFit()
+                            .clipShape(.rect(cornerRadius: 18))
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .contentShape(.rect)
+                    } else {
+                        Color(.secondarySystemBackground)
+                            .overlay {
+                                if isLoading {
+                                    ProgressView()
+                                } else {
+                                    VStack(spacing: 10) {
+                                        QIcon(name: "image-plus", size: 40)
+                                        Text("写真を添える(なくてもOK)").font(.subheadline.weight(.medium))
+                                    }
+                                    .foregroundStyle(Color.brand)
                                 }
-                                .foregroundStyle(Color.brand)
                             }
-                        }
-                        .clipShape(.rect(cornerRadius: 18))
-                        .contentShape(.rect)
+                            .clipShape(.rect(cornerRadius: 18))
+                            .contentShape(.rect)
+                    }
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(photo.image == nil ? "写真を添える" : "写真を選び直す")
