@@ -16,6 +16,8 @@
 ## 開発
 
 - `Withist/` に置いたファイルは自動でプロジェクトに入る
-- アイコンは [Qicons](https://ffui.me/qicons/)。使うものを `tools/export-qicons.mjs` の一覧に足し、`node tools/export-qicons.mjs` で書き出す
+- アイコンは [Qicons](https://ffui.me/qicons/)。使うものを `tools/export-qicons.mjs` の一覧に足し、`node tools/export-qicons.mjs` で書き出す(選ぶ画面の一覧 `IconCatalog.swift` も同時にできる)
+- アプリアイコンの元は `tools/app-icon/`
 - pushすると、GitHub Actionsが署名なしのIPAを作り、シミュレータで操作を通して画面を撮る
+- 「カテゴリ」は、コードの中では `Genre` という名前(保存済みのデータを引き継ぐため)
 - 起動引数 `-demo` で、見本データ入りの画面になる(Debugビルドのみ)
