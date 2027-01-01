@@ -195,6 +195,7 @@ struct InviteSheet: View {
         }
         .tint(Color.primary)
         .presentationDetents([.height(560), .large])
+        .presentationBackground(Color(.systemBackground))
         .task(id: url) { qr = Self.qr(url.absoluteString) }
         .alert("コードを作り直しますか？", isPresented: $isRenewing) {
             Button("作り直す") {

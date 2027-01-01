@@ -246,7 +246,9 @@ final class WithistUITests: XCTestCase {
         XCTAssertFalse(app.buttons["達成"].exists)
         app.navigationBars.buttons.firstMatch.tap()
 
-        XCTAssertTrue(app.buttons["設定"].waitForExistence(timeout: 5))
+        // 戻る動きが終わるまで待つ
+        XCTAssertTrue(app.tabBars.buttons["大切"].wait(for: \.isHittable, toEqual: true, timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
         app.buttons["設定"].firstMatch.tap()
         XCTAssertTrue(app.buttons["ライト"].waitForExistence(timeout: 5))
         shot("24-settings-dark")
@@ -435,7 +437,7 @@ final class WithistUITests: XCTestCase {
         app.buttons["閉じる"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Hana"].waitForExistence(timeout: 20))
         shot("73-members")
-        app.navigationBars.buttons.firstMatch.tap()
+        app.navigationBars["共有"].buttons.firstMatch.tap()
         XCTAssertTrue(app.buttons["閉じる"].waitForExistence(timeout: 5))
         app.buttons["閉じる"].firstMatch.tap()
         XCTAssertTrue(row("Hana's picnic").waitForExistence(timeout: 20))
@@ -477,7 +479,7 @@ final class WithistUITests: XCTestCase {
         XCTAssertTrue(app.alerts.buttons["抜ける"].waitForExistence(timeout: 5))
         app.alerts.buttons["抜ける"].tap()
         XCTAssertTrue(app.buttons["グループを作る"].waitForExistence(timeout: 15))
-        app.navigationBars.buttons.firstMatch.tap()
+        app.navigationBars["共有"].buttons.firstMatch.tap()
         app.buttons["閉じる"].firstMatch.tap()
         XCTAssertTrue(row("湖畔のコテージ").waitForExistence(timeout: 5))
 
