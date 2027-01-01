@@ -15,7 +15,7 @@ struct Member: Codable, Identifiable, Equatable {
 @MainActor @Observable
 final class Share {
     static let shared = Share()
-    nonisolated static let server = URL(string: "https://withist.invalid")!
+    nonisolated static let server = URL(string: "https://withist.ffui.me")!
 
     private(set) var isOn = false
     private(set) var members: [Member] = []
