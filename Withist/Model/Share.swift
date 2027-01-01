@@ -172,6 +172,20 @@ final class Share {
     }
 
     private struct Change { let id: String, type: String, base: Int, data: Fields? }
+    private struct Sent: Encodable {
+        let id: String, type: String, base: Int, data: String?
+
+        private enum Key: CodingKey { case id, type, base, data }
+
+        /// 削除は data を null で送る。自動で作られる形だと、null の欄が省かれてしまう
+        func encode(to encoder: Encoder) throws {
+            var container = encoder.container(keyedBy: Key.self)
+            try container.encode(id, forKey: .id)
+            try container.encode(type, forKey: .type)
+            try container.encode(base, forKey: .base)
+            try container.encode(data, forKey: .data)
+        }
+    }
     private struct Record: Decodable { let id: String, type: String, rev: Int, data: String? }
     private struct Reply: Decodable { let rev: Int, code: String, members: [Member], accepted: [String], records: [Record] }
 
@@ -185,7 +199,6 @@ final class Share {
             if !isReady { return true }
         }
 
-        struct Sent: Encodable { let id: String, type: String, base: Int, data: String? }
         struct Body: Encodable { let since: Int, changes: [Sent], me: Member }
         let sent = try batch.map { Sent(id: $0.id, type: $0.type, base: $0.base, data: try $0.data.map(Self.encode)) }
         if let long = sent.first(where: { ($0.data?.utf16.count ?? 0) > 30_000 }) {
