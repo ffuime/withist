@@ -484,23 +484,28 @@ final class WithistUITests: XCTestCase {
         XCTAssertTrue(app.alerts.buttons["抜ける"].waitForExistence(timeout: 5))
         app.alerts.buttons["抜ける"].tap()
         XCTAssertTrue(app.buttons["グループを作る"].waitForExistence(timeout: 15))
-        app.navigationBars["共有"].buttons.firstMatch.tap()
-        app.buttons["閉じる"].firstMatch.tap()
-        XCTAssertTrue(row("湖畔のコテージ").waitForExistence(timeout: 5))
 
-        // 招待のリンクから、もう1人のグループに入り直す
+        // コードを入れて、同じグループに入り直す。手元に残った控えと、グループの項目が二重にならない
         let now = try XCTUnwrap(object(call("POST", "code", token: token))["code"] as? String)
-        app.open(URL(string: "withist://join/\(now)")!)
-        XCTAssertTrue(app.buttons["参加する"].waitForExistence(timeout: 10))
-        shot("77-join")
+        let field = app.textFields["招待コード"]
+        field.tap()
+        field.typeText(now)
         app.buttons["参加する"].tap()
         XCTAssertTrue(app.alerts.buttons["自分だけのままにする"].waitForExistence(timeout: 5))
         app.alerts.buttons["自分だけのままにする"].tap()
         XCTAssertTrue(app.staticTexts["Hana"].waitForExistence(timeout: 20))
+        app.navigationBars["共有"].buttons.firstMatch.tap()
         app.buttons["閉じる"].firstMatch.tap()
         XCTAssertTrue(row("Soba class").waitForExistence(timeout: 10))
         try until("グループの項目はそのまま") { find("Soba class") != nil && find("湖畔のコテージ") != nil && find("川沿いの喫茶店") == nil }
+        XCTAssertEqual(app.cells.containing(NSPredicate(format: "label CONTAINS '湖畔のコテージ'")).count, 1)
         shot("78-rejoined")
+
+        // 招待のリンクを開くと、コードが入った参加の画面が出る(アプリは見本データで起動し直す)
+        app.open(URL(string: "withist://join/\(now)")!)
+        XCTAssertTrue(app.buttons["参加する"].waitForExistence(timeout: 20))
+        XCTAssertEqual(app.textFields["招待コード"].value as? String, now)
+        shot("77-join")
     }
 
     /// 画面の外にある要素に isHittable を聞くと失敗になるので、位置で確かめる
