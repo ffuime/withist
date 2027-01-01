@@ -1,0 +1,61 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    name: IPA (署名なし)
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: ビルド
+        run: |
+          set -o pipefail
+          xcodebuild build -project Withist.xcodeproj -scheme Withist -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} CODE_SIGNING_ALLOWED=NO -quiet
+      - name: IPAにまとめる
+        run: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/Withist.app Payload/
+          zip -qry Withist.ipa Payload
+          plutil -p Payload/Withist.app/Info.plist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Withist-ipa
+          path: Withist.ipa
+          if-no-files-found: error
+
+  screens:
+    name: 画面の確認
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - name: シミュレータで操作を通す
+        env:
+          TEST_RUNNER_SHOTS_DIR: ${{ github.workspace }}/shots
+        run: |
+          mkdir shots
+          set -o pipefail
+          xcodebuild test -project Withist.xcodeproj -scheme Withist \
+            -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath build \
+            -resultBundlePath result.xcresult -parallel-testing-enabled NO 2>&1 \
+            | grep -vE '^\s*(cd|export|builtin-|/Applications)' | grep -E 'error:|warning:.*Withist/|Test Case|TEST|\*\*|failed'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: shots
