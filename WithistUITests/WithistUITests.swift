@@ -88,8 +88,13 @@ final class WithistUITests: XCTestCase {
         let photo = app.images.matching(NSPredicate(format: "identifier == 'PXGGridLayout-Info' OR label BEGINSWITH 'Photo, '")).firstMatch
         XCTAssertTrue(photo.waitForExistence(timeout: 90))
         shot("30b-picker")
-        photo.tap()
-        XCTAssertTrue(app.buttons["写真を外す"].waitForExistence(timeout: 30))
+        // 選択画面は別プロセスなので、表示直後のタップが届かないことがある。届くまで押し直す
+        let picked = app.buttons["写真を外す"]
+        for _ in 0..<4 where !picked.exists {
+            if photo.exists { photo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+            _ = picked.waitForExistence(timeout: 15)
+        }
+        XCTAssertTrue(picked.exists)
         shot("31-photo-selected")
         app.buttons["達成にする"].tap()
         XCTAssertTrue(app.buttons["未達成に戻す"].waitForExistence(timeout: 5))
