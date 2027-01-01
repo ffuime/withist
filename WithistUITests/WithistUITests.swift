@@ -8,6 +8,10 @@ final class WithistUITests: XCTestCase {
         continueAfterFailure = false
     }
 
+    override func tearDown() {
+        if testRun?.hasSucceeded == false { shot("99-failed-\(name.filter(\.isLetter))") }
+    }
+
     private func launch(_ arguments: String...) {
         app = XCUIApplication()
         app.launchArguments = ["-demo"] + arguments
@@ -82,7 +86,9 @@ final class WithistUITests: XCTestCase {
         app.buttons["写真を添える"].tap()
         let photo = app.scrollViews.images.firstMatch
         XCTAssertTrue(photo.waitForExistence(timeout: 30))
+        shot("30b-picker")
         photo.tap()
+        shot("30c-picked")
         XCTAssertTrue(app.buttons["写真を外す"].waitForExistence(timeout: 30))
         shot("31-photo-selected")
         app.buttons["達成にする"].tap()
@@ -123,8 +129,15 @@ final class WithistUITests: XCTestCase {
     }
 
     func testAddPreciousAndSettings() {
-        launch("-theme", "dark")
+        // 起動引数は設定の保存より優先されるので、ここでは付けずに実際に切り替える
+        launch()
         XCTAssertTrue(row("湖畔のコテージ").waitForExistence(timeout: 20))
+        app.buttons["設定"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["ダーク"].waitForExistence(timeout: 5))
+        app.buttons["ダーク"].tap()
+        XCTAssertTrue(app.buttons["ダーク"].isSelected)
+        app.buttons["閉じる"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["設定"].waitForNonExistence(timeout: 5))
         shot("20-wish-dark")
         app.tabBars.buttons["大切"].tap()
         XCTAssertTrue(row("えびアレルギー").waitForExistence(timeout: 5))
@@ -149,6 +162,7 @@ final class WithistUITests: XCTestCase {
         XCTAssertTrue(app.buttons["ライト"].waitForExistence(timeout: 5))
         shot("24-settings-dark")
         app.buttons["ライト"].tap()
+        XCTAssertTrue(app.buttons["ライト"].isSelected)
         shot("24b-settings-light")
         row("やりたい").tap()
         XCTAssertTrue(app.buttons["ジャンルを追加"].waitForExistence(timeout: 5))

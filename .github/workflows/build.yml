@@ -17,10 +17,8 @@ concurrency:
 jobs:
   ipa:
     name: IPA (署名なし)
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 20
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
       - uses: actions/checkout@v7
       - name: ビルド
@@ -70,7 +68,9 @@ jobs:
           xcodebuild build-for-testing -project Withist.xcodeproj -scheme Withist \
             -destination "id=$UDID" -derivedDataPath build -quiet
       - name: 起動を待つ
-        run: xcrun simctl bootstatus "$UDID"
+        run: |
+          xcrun simctl bootstatus "$UDID"
+          xcrun simctl addmedia "$UDID" Withist/Assets.xcassets/AppIcon.appiconset/light.png
       - name: 操作を通す
         run: |
           set -o pipefail
