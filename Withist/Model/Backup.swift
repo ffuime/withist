@@ -13,20 +13,23 @@ struct Backup: Codable {
         var authorID: String, createdAt: Date, updatedAt: Date, achievedAt: Date?, achievedPhoto: Data?
         // 2 で追加。1 のファイルにはない
         var photo: Data?, link: String?, reminderDays: Int?, repeatsYearly: Bool?
+        // 3 で追加。共有しているときだけ入れる
+        var isPrivate: Bool?
     }
 
-    var version = 2
+    var version = 3
     var genres: [GenreData]
     var items: [ItemData]
 
-    static func export(_ context: ModelContext) throws -> Data {
+    @MainActor static func export(_ context: ModelContext) throws -> Data {
         let genres = try context.fetch(FetchDescriptor<Genre>()).map {
             GenreData(id: $0.id, kind: Kind(rawValue: $0.kindRaw) ?? .wish, name: $0.name, icon: $0.icon, tint: $0.tintRaw, order: $0.order)
         }
+        let isSharing = Share.shared.isOn
         let items = try context.fetch(FetchDescriptor<Item>()).map {
             ItemData(id: $0.id, kind: $0.kind, title: $0.title, memo: $0.memo, genreID: $0.genre?.id, placeID: $0.placeID, date: $0.date,
                      authorID: $0.authorID, createdAt: $0.createdAt, updatedAt: $0.updatedAt, achievedAt: $0.achievedAt, achievedPhoto: $0.achievedPhoto,
-                     photo: $0.photo, link: $0.link, reminderDays: $0.reminderDays, repeatsYearly: $0.repeatsYearly)
+                     photo: $0.photo, link: $0.link, reminderDays: $0.reminderDays, repeatsYearly: $0.repeatsYearly, isPrivate: isSharing ? $0.isPrivate : nil)
         }
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
@@ -34,7 +37,7 @@ struct Backup: Codable {
     }
 
     /// 同じIDのものは上書きし、ないものは追加する。今あるデータは消さない
-    static func restore(_ data: Data, into context: ModelContext) throws -> Int {
+    @MainActor static func restore(_ data: Data, into context: ModelContext) throws -> Int {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         let backup = try decoder.decode(Backup.self, from: data)
@@ -56,7 +59,11 @@ struct Backup: Codable {
         let items = Dictionary(try context.fetch(FetchDescriptor<Item>()).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         for i in backup.items {
             let item = items[i.id] ?? Item(kind: i.kind, title: i.title)
-            if items[i.id] == nil { context.insert(item) }
+            if items[i.id] == nil {
+                context.insert(item)
+                // 共有していなかったころの控えを、知らないうちに相手に見せない
+                item.isPrivate = i.isPrivate ?? Share.shared.isOn
+            }
             item.id = i.id
             item.kindRaw = i.kind.rawValue
             item.title = i.title

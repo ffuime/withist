@@ -50,6 +50,8 @@ final class Item {
     var repeatsYearly: Bool = false
     var link: String?
     var authorID: String = ""
+    /// 共有しているときも、自分だけに見せる
+    var isPrivate: Bool = false
     var createdAt: Date = Date()
     var updatedAt: Date = Date()
     var achievedAt: Date?
@@ -169,7 +171,7 @@ extension UIColor {
     }
 }
 
-/// 自分のプロフィール。共有を付けるときは id で人を区別する
+/// 自分のプロフィール。共有では id で人を区別する
 enum Profile {
     static let nameKey = "profile.name"
     static let iconKey = "profile.icon"

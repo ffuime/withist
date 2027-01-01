@@ -25,6 +25,16 @@ struct SettingsScreen: View {
                     }
                 }
 
+                Section("共有") {
+                    NavigationLink { ShareScreen() } label: {
+                        LabeledContent {
+                            if Share.shared.isOn { Text("\(Share.shared.members.count)人") }
+                        } label: {
+                            row("グループ", icon: "users")
+                        }
+                    }
+                }
+
                 Section("テーマ") {
                     Picker("テーマ", selection: $theme) {
                         ForEach(Theme.allCases) { Text($0.title).tag($0) }

@@ -9,7 +9,8 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const out = path.join(root, 'Withist/Assets.xcassets/Qicons');
 
 const ui = `star heart sort settings settings-4 plus check edit trash undo close map-pin external-link image-plus
-image calendar user sun moon contrast key tag download upload info search bell link crop dice check-circle`;
+image calendar user sun moon contrast key tag download upload info search bell link crop dice check-circle
+lock users user-plus user-minus refresh`;
 
 // カテゴリのアイコン。見出しごとに選べる
 const category = {

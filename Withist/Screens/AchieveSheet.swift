@@ -55,7 +55,10 @@ struct AchieveSheet: View {
                 }
 
                 MainButton(title: "達成にする", icon: "check") {
-                    withAnimation { item.achieve(photo: photo.data) }
+                    withAnimation {
+                        item.achieve(photo: photo.data)
+                        try? item.modelContext?.save()
+                    }
                     dismiss()
                 }
                 .disabled(photo.isLoading)
@@ -73,6 +76,8 @@ struct AchieveSheet: View {
         }
         .tint(Color.primary)
         .cropper(photo)
+        .onAppear { Share.shared.hold() }
+        .onDisappear { Share.shared.release() }
         .presentationDetents([.medium, .large])
         .presentationBackground(Color(.systemBackground))
     }

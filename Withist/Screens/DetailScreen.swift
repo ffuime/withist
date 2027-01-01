@@ -23,6 +23,12 @@ struct DetailScreen: View {
                         .font(.title.bold())
                         .multilineTextAlignment(.center)
                         .accessibilityAddTraits(.isHeader)
+                    if Share.shared.isOn, item.isPrivate {
+                        Label { Text("自分だけ") } icon: { QIcon(name: "lock", size: 16) }
+                            .labelIconToTitleSpacing(4)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
                     if let date = item.date {
                         Text(date.japanese).foregroundStyle(.secondary)
                         if let note = reminderNote {
@@ -71,12 +77,15 @@ struct DetailScreen: View {
             // 戻る動きが終わってから消す。先に消すと、画面が消えたデータを読んでしまう
             Task {
                 try? await Task.sleep(for: .milliseconds(450))
+                guard item.modelContext != nil else { return }
                 withAnimation {
                     context.delete(item)
                     try? context.save()
                 }
             }
         }
+        .onAppear { Router.shared.shown = item.id }
+        .onDisappear { Router.shared.shown = nil }
         .sensoryFeedback(.success, trigger: item.isAchieved) { _, achieved in achieved }
     }
 

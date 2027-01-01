@@ -90,6 +90,7 @@ struct GenreEditor: View {
     @State private var icon: String
     @State private var tint: Tint
     @State private var search = ""
+    @FocusState private var isSearching: Bool
 
     init(kind: Kind, genre: Genre?, order: Int) {
         self.kind = kind
@@ -104,6 +105,7 @@ struct GenreEditor: View {
 
     var body: some View {
         NavigationStack {
+            ScrollViewReader { scroll in
             Form {
                 Section("名前") { TextField("カテゴリの名前", text: $name) }
                 Section("色") { TintGrid(selection: $tint) }
@@ -113,6 +115,7 @@ struct GenreEditor: View {
                         TextField("アイコンを検索", text: $search)
                             .autocorrectionDisabled()
                             .submitLabel(.search)
+                            .focused($isSearching)
                         if !search.isEmpty {
                             Button { search = "" } label: {
                                 QIcon(name: "close", size: 18).foregroundStyle(.secondary).frame(width: 32, height: 32).contentShape(.rect)
@@ -121,14 +124,26 @@ struct GenreEditor: View {
                             .accessibilityLabel("入力を消す")
                         }
                     }
+                    .id("search")
                     let icons = IconCatalog.search(search)
                     if icons.isEmpty {
                         Text("見つかりませんでした").foregroundStyle(.secondary)
                     } else {
                         IconGrid(icons: icons, style: .duotone, tint: tint, selection: $icon)
+                            .accessibilityElement(children: .contain)
+                            // 候補が減っても、検索の欄がキーボードの下へずれないようにする
+                            .frame(minHeight: search.isEmpty ? nil : 320, alignment: .top)
                             .listRowSeparator(.hidden, edges: .bottom)
                     }
                 }
+            }
+            .onChange(of: isSearching) {
+                guard isSearching else { return }
+                Task {
+                    try? await Task.sleep(for: .milliseconds(350))
+                    withAnimation { scroll.scrollTo("search", anchor: .top) }
+                }
+            }
             }
             .tint(Color.brand)
             .navigationTitle(genre == nil ? "追加" : "編集")

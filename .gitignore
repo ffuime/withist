@@ -5,3 +5,5 @@ xcuserdata/
 *.xcresult
 *.ipa
 Payload/
+.wrangler/
+node_modules/

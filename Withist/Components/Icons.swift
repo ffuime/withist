@@ -17,14 +17,23 @@ struct QIcon: View {
     }
 }
 
-/// 自分のアイコン
+/// 人のアイコン。authorID を渡さなければ自分
 struct Avatar: View {
     @AppStorage(Profile.iconKey) private var icon = "smile"
     @AppStorage(Profile.tintKey) private var tint = Tint.brand
     @AppStorage(Profile.nameKey) private var name = ""
     var size: CGFloat = 24
+    var authorID: String?
+
+    /// 自分でなければ、グループの人。アプリを入れ直す前に抜けた人などは、名前が分からない
+    private var other: Member? {
+        guard let authorID, authorID != Profile.id else { return nil }
+        return Share.shared.member(authorID) ?? (Share.shared.isOn ? Member(id: "", name: "", icon: "user", tint: Tint.gray.rawValue) : nil)
+    }
 
     var body: some View {
+        let other = other
+        let name = other?.title ?? name, icon = other?.icon ?? icon, tint = other.map { Tint(rawValue: $0.tint) ?? .gray } ?? tint
         QIcon(name: icon, style: .fill, size: size * 0.66)
             .foregroundStyle(tint.color)
             .frame(width: size, height: size)

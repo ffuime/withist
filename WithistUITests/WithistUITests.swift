@@ -193,9 +193,14 @@ final class WithistUITests: XCTestCase {
         row("気球に乗る").press(forDuration: 1.2)
         XCTAssertTrue(app.buttons["カテゴリを変更"].waitForExistence(timeout: 5))
         shot("13-menu")
-        app.buttons["カテゴリを変更"].tap()
-        let fun = app.buttons.matching(NSPredicate(format: "label == '遊び'")).allElementsBoundByIndex.last { $0.isHittable }
-        fun?.tap()
+        // 出たばかりのメニューにはタップが届かないことがある。次の段が出るまで押し直す
+        let fun = app.buttons.matching(NSPredicate(format: "label == '遊び'"))
+        func shown() -> XCUIElement? { fun.allElementsBoundByIndex.last { isOnScreen($0) } }
+        for _ in 0..<4 where shown() == nil {
+            app.buttons["カテゴリを変更"].tap()
+            Thread.sleep(forTimeInterval: 1.5)
+        }
+        shown()?.tap()
         XCTAssertTrue(app.buttons["カテゴリを変更"].waitForNonExistence(timeout: 5))
         XCTAssertTrue(app.images["遊び"].firstMatch.exists || row("遊び").exists)
 
@@ -261,7 +266,11 @@ final class WithistUITests: XCTestCase {
         XCTAssertTrue(app.buttons["ラーメン"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["コーヒー"].exists)
         shot("27-icon-search")
-        app.buttons["ラーメン"].tap()
+        // 候補が1つだと、行全体が1つのボタンとして見えることがある
+        let ramen = app.buttons["ラーメン"]
+        if ramen.frame.width < 100 { ramen.tap() } else {
+            ramen.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 40, dy: 43)).tap()
+        }
         app.buttons["保存"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["編集"].waitForNonExistence(timeout: 5))
         shot("28-icon-changed")
@@ -342,6 +351,149 @@ final class WithistUITests: XCTestCase {
         XCTAssertTrue(app.buttons["達成"].waitForExistence(timeout: 15))
         XCTAssertTrue(app.staticTexts["Picnic day"].firstMatch.exists)
         shot("62-opened")
+    }
+
+    /// もう1人がサーバーの向こうにいるつもりで、共有をひと通り確かめる。手元で server を動かしておく
+    func testShare() throws {
+        let server = "http://127.0.0.1:8787"
+        func call(_ method: String, _ path: String, token: String = "", body: Any? = nil, raw: Data? = nil) throws -> Data {
+            var request = URLRequest(url: URL(string: "\(server)/\(path)")!)
+            request.httpMethod = method
+            request.httpBody = try raw ?? body.map { try JSONSerialization.data(withJSONObject: $0) }
+            if !token.isEmpty { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+            var result: Result<Data, Error> = .success(Data())
+            let done = expectation(description: path)
+            URLSession.shared.dataTask(with: request) { data, response, error in
+                let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                result = status == 200 ? .success(data ?? Data()) : .failure(error ?? NSError(domain: "\(method) \(path)", code: status))
+                done.fulfill()
+            }.resume()
+            wait(for: [done], timeout: 20)
+            return try result.get()
+        }
+        func object(_ data: Data) throws -> [String: Any] { try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any]) }
+
+        launch("-theme", "light", "-server", server, "-profile.name", "Sora")
+        XCTAssertTrue(row("湖畔のコテージ").waitForExistence(timeout: 20))
+        app.buttons["設定"].firstMatch.tap()
+        XCTAssertTrue(row("グループ").waitForExistence(timeout: 5))
+        row("グループ").tap()
+        XCTAssertTrue(app.buttons["グループを作る"].waitForExistence(timeout: 5))
+        shot("70-share")
+        app.buttons["グループを作る"].tap()
+        XCTAssertTrue(app.alerts.buttons["全部共有する"].waitForExistence(timeout: 5))
+        shot("71-share-all")
+        app.alerts.buttons["全部共有する"].tap()
+        XCTAssertTrue(app.buttons["招待する"].waitForExistence(timeout: 15))
+        app.buttons["招待する"].tap()
+        let codeText = app.staticTexts["invite-code"]
+        XCTAssertTrue(codeText.waitForExistence(timeout: 5))
+        shot("72-invite")
+        let code = codeText.label.replacingOccurrences(of: "-", with: "")
+
+        // もう1人が参加して、全部受け取る
+        let me: [String: Any] = ["id": UUID().uuidString, "name": "Hana", "icon": "cat", "tint": "pink"]
+        let token = try XCTUnwrap(object(call("POST", "join", body: ["code": code, "me": me]))["token"] as? String)
+        var records: [String: (rev: Int, type: String, data: [String: String]?)] = [:], rev = 0
+        func sync(_ changes: [[String: Any]] = []) throws {
+            let reply = try object(call("POST", "sync", token: token, body: ["since": rev, "me": me, "changes": changes]))
+            for r in try XCTUnwrap(reply["records"] as? [[String: Any]]) {
+                let data = try (r["data"] as? String).map { try XCTUnwrap(JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: String]) }
+                records[r["id"] as! String] = (r["rev"] as! Int, r["type"] as! String, data)
+            }
+            if !changes.isEmpty { XCTAssertEqual((reply["accepted"] as? [String])?.count, changes.count) }
+            rev = reply["rev"] as! Int
+        }
+        func text(_ fields: [String: String]?) throws -> Any {
+            try fields.map { String(decoding: try JSONSerialization.data(withJSONObject: $0), as: UTF8.self) } ?? NSNull()
+        }
+        func find(_ title: String) -> (id: String, rev: Int, data: [String: String])? {
+            records.first { $0.value.data?["title"] == title }.map { ($0.key, $0.value.rev, $0.value.data!) }
+        }
+        func until(_ what: String, _ condition: () -> Bool) throws {
+            for _ in 0..<20 {
+                try sync()
+                if condition() { return }
+                Thread.sleep(forTimeInterval: 1)
+            }
+            XCTFail(what)
+        }
+        try until("13件が届く") { records.values.filter { $0.type == "item" && $0.data != nil }.count == 13 }
+        let sky = try XCTUnwrap(find("屋上のプラネタリウム"))
+        let photo = try call("GET", "photos/\(try XCTUnwrap(sky.data["photo"]))", token: token)
+        XCTAssertNotNil(Data(base64Encoded: photo).flatMap(UIImage.init))
+
+        // 相手の追加・変更・削除が届く。カテゴリ名が同じものは1つのまま
+        let room = try XCTUnwrap(find("模様替え")), soba = try XCTUnwrap(find("手打ちそばを自分たちで打ってみる体験教室"))
+        var edited = soba.data
+        edited["title"] = "Soba class"
+        let added = ["kind": "wish", "title": "Hana's picnic", "memo": "sandwiches", "author": me["id"] as! String, "created": "999999999",
+                     "updated": "999999999", "yearly": "0", "photo": sky.data["photo"]!]
+        try sync([["id": UUID().uuidString, "type": "item", "base": 0, "data": text(added)],
+                  ["id": soba.id, "type": "item", "base": soba.rev, "data": text(edited)],
+                  ["id": room.id, "type": "item", "base": room.rev, "data": text(nil)]])
+        app.buttons["閉じる"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Hana"].waitForExistence(timeout: 20))
+        shot("73-members")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.buttons["閉じる"].waitForExistence(timeout: 5))
+        app.buttons["閉じる"].firstMatch.tap()
+        XCTAssertTrue(row("Hana's picnic").waitForExistence(timeout: 20))
+        XCTAssertTrue(row("Hanaが追加").exists)
+        XCTAssertTrue(row("Soba class").exists)
+        XCTAssertFalse(row("模様替え").exists)
+        shot("74-shared-list")
+
+        // こちらの操作も相手に届く。自分だけにすると、相手からは消える
+        row("川沿いの喫茶店").press(forDuration: 1.2)
+        XCTAssertTrue(app.buttons["自分だけにする"].waitForExistence(timeout: 5))
+        shot("75-menu-private")
+        for _ in 0..<4 where app.buttons["自分だけにする"].exists {
+            app.buttons["自分だけにする"].tap()
+            _ = app.buttons["自分だけにする"].waitForNonExistence(timeout: 3)
+        }
+        try until("自分だけにした項目が消える") { find("川沿いの喫茶店") == nil }
+        XCTAssertTrue(row("川沿いの喫茶店").exists)
+        shot("76-private-row")
+        drag(row("Hana's picnic"), from: 0.05, to: 0.98)
+        XCTAssertTrue(app.buttons["達成にする"].waitForExistence(timeout: 5))
+        app.buttons["達成にする"].tap()
+        try until("達成が届く") { find("Hana's picnic")?.data["achieved"] != nil }
+
+        // 開いている詳細を相手が消したら、一覧に戻る
+        row("星がよく見える高原").tap()
+        XCTAssertTrue(app.buttons["達成"].waitForExistence(timeout: 5))
+        let star = try XCTUnwrap(find("星がよく見える高原"))
+        try sync([["id": star.id, "type": "item", "base": star.rev, "data": text(nil)]])
+        XCTAssertTrue(app.buttons["追加"].waitForExistence(timeout: 20))
+        XCTAssertTrue(row("星がよく見える高原").waitForNonExistence(timeout: 5))
+
+        // 抜けても、項目は手元に残る
+        app.buttons["設定"].firstMatch.tap()
+        XCTAssertTrue(row("グループ").waitForExistence(timeout: 5))
+        row("グループ").tap()
+        XCTAssertTrue(app.buttons["グループから抜ける"].waitForExistence(timeout: 5))
+        app.buttons["グループから抜ける"].tap()
+        XCTAssertTrue(app.alerts.buttons["抜ける"].waitForExistence(timeout: 5))
+        app.alerts.buttons["抜ける"].tap()
+        XCTAssertTrue(app.buttons["グループを作る"].waitForExistence(timeout: 15))
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["閉じる"].firstMatch.tap()
+        XCTAssertTrue(row("湖畔のコテージ").waitForExistence(timeout: 5))
+
+        // 招待のリンクから、もう1人のグループに入り直す
+        let now = try XCTUnwrap(object(call("POST", "code", token: token))["code"] as? String)
+        app.open(URL(string: "withist://join/\(now)")!)
+        XCTAssertTrue(app.buttons["参加する"].waitForExistence(timeout: 10))
+        shot("77-join")
+        app.buttons["参加する"].tap()
+        XCTAssertTrue(app.alerts.buttons["自分だけのままにする"].waitForExistence(timeout: 5))
+        app.alerts.buttons["自分だけのままにする"].tap()
+        XCTAssertTrue(app.staticTexts["Hana"].waitForExistence(timeout: 20))
+        app.buttons["閉じる"].firstMatch.tap()
+        XCTAssertTrue(row("Soba class").waitForExistence(timeout: 10))
+        try until("グループの項目はそのまま") { find("Soba class") != nil && find("湖畔のコテージ") != nil && find("川沿いの喫茶店") == nil }
+        shot("78-rejoined")
     }
 
     /// 画面の外にある要素に isHittable を聞くと失敗になるので、位置で確かめる

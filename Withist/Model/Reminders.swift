@@ -8,6 +8,12 @@ import UserNotifications
 final class Router {
     static let shared = Router()
     var open: UUID?
+    /// 招待のリンクから受け取ったコード
+    var invite: String?
+    /// いま開いている詳細
+    @ObservationIgnored var shown: UUID?
+    /// 開いている詳細が相手に消されたので、閉じる
+    var close = false
 }
 
 /// 日付の通知。サーバーは使わず、端末の中で予約する
@@ -156,6 +162,8 @@ struct ReminderSync: View {
         let key = Key(plans: items.compactMap(Reminders.Plan.init), minutes: minutes, isActive: phase == .active)
         Color.clear.task(id: key) {
             guard key.isActive else { return }
+            // 相手が日付を入れた項目も知らせられるように、まだなら許可を求める
+            if items.contains(where: { $0.authorID != Profile.id }) { _ = await Reminders.authorize() }
             await Reminders.schedule(key.plans, minutes: key.minutes)
         }
     }

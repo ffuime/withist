@@ -56,6 +56,10 @@ enum Demo {
         precondition("ぷりん ｶﾌｪ Ａbc".searchKey == "プリン カフェ abc")
         precondition(IconCatalog.search("") == IconCatalog.category && IconCatalog.search("らーめん").contains("ramen"))
         precondition(IconCatalog.search("ごはん 和食").contains("onigiri") && IconCatalog.search("zzz").isEmpty)
+        precondition(Share.code(from: "abcde-23456") == "ABCDE23456" && Share.code(from: "https://a.b/i/ABCDE23456") == "ABCDE23456" && Share.code(from: "abc") == nil)
+        // 別々の欄の変更は両方残り、同じ欄なら手元が残る。消した欄も伝わる
+        precondition(Share.merge(local: ["a": "1", "b": "9", "c": "1"], base: ["a": "1", "b": "1", "c": "1", "d": "1"], remote: ["a": "2", "b": "2", "d": "1"])
+            == ["a": "2", "b": "9"])
         // 一度書き出して別の入れ物に読み込み、バックアップの往復も一緒に確かめる
         let restored = empty("restored")
         let count = try! Backup.restore(Backup.export(context), into: restored.mainContext)

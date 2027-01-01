@@ -49,7 +49,7 @@ jobs:
         part: [a, b]
     env:
       DEVELOPER_DIR: /Applications/Xcode_${{ matrix.ios == 27 && '27.2' || '26.6' }}.app/Contents/Developer
-      TESTS: ${{ matrix.part == 'a' && 'testListFilterAndDetail testAchieveWithPhoto testSearch' || 'testSwipes testAddPreciousAndSettings testDraw testReminder' }}
+      TESTS: ${{ matrix.part == 'a' && 'testListFilterAndDetail testAchieveWithPhoto testSearch testShare' || 'testSwipes testAddPreciousAndSettings testDraw testReminder' }}
       TEST_RUNNER_SHOTS_DIR: ${{ github.workspace }}/shots
     steps:
       - uses: actions/checkout@v7
@@ -71,6 +71,18 @@ jobs:
         run: |
           xcrun simctl bootstatus "$UDID"
           xcrun simctl addmedia "$UDID" Withist/Assets.xcassets/AppIcon.appiconset/light.png
+      - name: 共有のサーバーを手元で動かす
+        if: matrix.part == 'a'
+        working-directory: server
+        run: |
+          npx --yes wrangler@4 d1 migrations apply withist --local
+          nohup npx --yes wrangler@4 dev --port 8787 > ../shots/server.log 2>&1 &
+          curl -s --retry 30 --retry-delay 1 --retry-connrefused -o /dev/null http://127.0.0.1:8787/
+          node test.mjs http://127.0.0.1:8787
+          # テストを動かすアプリからも、手元のサーバーにつなげるようにする
+          RUNNER=$(ls -d ../build/Build/Products/Debug-iphonesimulator/*-Runner.app)
+          plutil -replace NSAppTransportSecurity -json '{"NSAllowsLocalNetworking":true}' "$RUNNER/Info.plist"
+          codesign --force --sign - "$RUNNER"
       - name: 操作を通す
         run: |
           set -o pipefail

@@ -49,10 +49,15 @@ struct ItemList: View {
         .sheet(item: $achieving) { AchieveSheet(item: $0) }
         .revertAlert($reverting)
         .deleteAlert($deleting) { item in
+            guard item.modelContext != nil else { return }
             withAnimation {
                 context.delete(item)
                 try? context.save()
             }
+        }
+        .onChange(of: isAsking, initial: false) { _, isAsking in
+            // 確認を出しているあいだに、相手の変更で項目が消えないようにする
+            if isAsking { Share.shared.hold() } else { Share.shared.release() }
         }
         .onChange(of: isAsking) {
             guard !isAsking, awayID != nil else { return }
@@ -97,6 +102,16 @@ struct ItemList: View {
                 }
             } label: {
                 Label("カテゴリを変更", image: "q-tag")
+            }
+            if Share.shared.isOn, item.authorID == Profile.id {
+                Button {
+                    withAnimation {
+                        item.isPrivate.toggle()
+                        try? context.save()
+                    }
+                } label: {
+                    item.isPrivate ? Label("共有する", image: "q-users") : Label("自分だけにする", image: "q-lock")
+                }
             }
         }
         Section {
@@ -147,11 +162,17 @@ struct ItemRow: View {
             .truncationMode(.tail)
             .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 6) {
+                if Share.shared.isOn, item.isPrivate {
+                    QIcon(name: "lock", size: 16)
+                        .foregroundStyle(.secondary)
+                        .accessibilityElement()
+                        .accessibilityLabel("自分だけ")
+                }
                 QIcon(name: item.genreIcon, size: 20)
                     .foregroundStyle(item.genreTint.color)
                     .accessibilityElement()
                     .accessibilityLabel(item.genreName)
-                Avatar(size: 24)
+                Avatar(size: 24, authorID: item.authorID)
             }
         }
         .opacity(item.isAchieved ? 0.5 : 1)

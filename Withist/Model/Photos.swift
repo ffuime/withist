@@ -3,6 +3,8 @@ import UIKit
 import UniformTypeIdentifiers
 
 enum Photos {
+    /// 共有のサーバーが1枚で受け取れる大きさ
+    static let maxBytes = 1_400_000
     private static let cache = NSCache<NSString, UIImage>()
 
     /// 表示する大きさに縮めて読み込む
@@ -17,7 +19,7 @@ enum Photos {
     /// 保存用に長辺1600pxのJPEGへ縮める。位置情報などの付加情報も落ちる
     static func compress(_ data: Data) async -> Data? {
         await Task.detached(priority: .userInitiated) {
-            downsample(data, maxPixel: 1600).flatMap { UIImage(cgImage: $0).jpegData(compressionQuality: 0.82) }
+            downsample(data, maxPixel: 1600).flatMap { jpeg(UIImage(cgImage: $0), quality: 0.82) }
         }.value
     }
 
@@ -26,7 +28,21 @@ enum Photos {
         let bounds = CGRect(x: 0, y: 0, width: image.cgImage?.width ?? 0, height: image.cgImage?.height ?? 0)
         let rect = rect.integral.intersection(bounds)
         guard rect.width >= 1, rect.height >= 1, let cut = image.cgImage?.cropping(to: rect) else { return nil }
-        return UIImage(cgImage: cut).jpegData(compressionQuality: 0.88)
+        return jpeg(UIImage(cgImage: cut), quality: 0.88)
+    }
+
+    /// 大きすぎる写真を、共有できる大きさに収める
+    static func fit(_ data: Data) -> Data? {
+        data.count <= maxBytes ? data : downsample(data, maxPixel: 1600).flatMap { jpeg(UIImage(cgImage: $0), quality: 0.82) }
+    }
+
+    nonisolated private static func jpeg(_ image: UIImage, quality: CGFloat) -> Data? {
+        var quality = quality, data = image.jpegData(compressionQuality: quality)
+        while let now = data, now.count > maxBytes, quality > 0.2 {
+            quality -= 0.15
+            data = image.jpegData(compressionQuality: quality)
+        }
+        return data
     }
 
     nonisolated private static func downsample(_ data: Data, maxPixel: CGFloat) -> CGImage? {

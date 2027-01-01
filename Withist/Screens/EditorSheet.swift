@@ -26,6 +26,7 @@ struct EditorSheet: View {
     @State private var date: Date
     @State private var reminderDays: Int?
     @State private var repeatsYearly: Bool
+    @State private var isPrivate: Bool
     @State private var isNotificationOff = false
     @FocusState private var focus: Field?
 
@@ -46,6 +47,7 @@ struct EditorSheet: View {
         _link = State(initialValue: item?.link ?? "")
         _hasDate = State(initialValue: item?.date != nil)
         _date = State(initialValue: item?.date ?? Date())
+        _isPrivate = State(initialValue: item?.isPrivate ?? false)
         // 日付を入れたら、最初は当日に知らせる。記念日などは毎年にする
         _reminderDays = State(initialValue: item?.date == nil ? 0 : item?.reminderDays)
         _repeatsYearly = State(initialValue: item?.date == nil ? kind == .precious : item?.repeatsYearly ?? false)
@@ -90,6 +92,10 @@ struct EditorSheet: View {
                 placeSection
                 linkSection
                 dateSection
+                // ほかの人の項目は、自分だけのものにできない
+                if Share.shared.isOn, item == nil || item?.authorID == Profile.id {
+                    Section { Toggle(isOn: $isPrivate) { FormLabel(title: "自分だけ", icon: "lock") } }
+                }
             }
             .scrollDismissesKeyboard(.interactively)
             .tint(Color.brand)
@@ -108,6 +114,8 @@ struct EditorSheet: View {
         }
         .tint(Color.primary)
         .interactiveDismissDisabled(hasChanges)
+        .onAppear { Share.shared.hold() }
+        .onDisappear { Share.shared.release() }
         .task(id: NotificationCheck(isOn: hasDate && reminderDays != nil, phase: phase)) {
             guard hasDate, reminderDays != nil, phase == .active else { return }
             isNotificationOff = await !Reminders.authorize()
@@ -205,6 +213,7 @@ struct EditorSheet: View {
         }
         return title != item.title || memo != item.memo || genre?.id != item.genre?.id || placeID != item.placeID
             || cleanLink != item.link || photo.data != item.photo || achievedPhoto.data != item.achievedPhoto
+            || isPrivate != item.isPrivate
             || (hasDate ? date : nil) != item.date
             || hasDate && (reminderDays != item.reminderDays || repeatsYearly != item.repeatsYearly)
     }
@@ -244,6 +253,7 @@ struct EditorSheet: View {
         target.date = hasDate ? date : nil
         target.reminderDays = hasDate ? reminderDays : nil
         target.repeatsYearly = hasDate && repeatsYearly
+        target.isPrivate = isPrivate
         target.updatedAt = Date()
         try? context.save()
         dismiss()

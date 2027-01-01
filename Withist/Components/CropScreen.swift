@@ -70,13 +70,39 @@ struct CropScreen: View {
             }
         }
         .tint(Color.primary)
-        .preferredColorScheme(.dark)
+        // preferredColorScheme だと、後ろの画面まで暗くなって戻らない
+        .environment(\.colorScheme, .dark)
+        .background { DarkScreen() }
     }
 
     private func frame(in size: CGSize) -> CGRect {
         let width = max(1, min(size.width - 40, (size.height - 24) * ratio.value))
         let height = width / ratio.value
         return CGRect(x: (size.width - width) / 2, y: (size.height - height) / 2, width: width, height: height)
+    }
+}
+
+/// 入っている画面だけをダークにする
+private struct DarkScreen: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+    func updateUIViewController(_ controller: Controller, context: Context) {}
+
+    final class Controller: UIViewController {
+        override func didMove(toParent parent: UIViewController?) {
+            super.didMove(toParent: parent)
+            darken()
+        }
+
+        override func viewWillAppear(_ animated: Bool) {
+            super.viewWillAppear(animated)
+            darken()
+        }
+
+        private func darken() {
+            var top = parent
+            while let next = top?.parent { top = next }
+            top?.overrideUserInterfaceStyle = .dark
+        }
     }
 }
 

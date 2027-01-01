@@ -11,6 +11,9 @@ struct WithistApp: App {
         if Demo.isOn {
             Reminders.check()
             container = Demo.container()
+            // 見本データでは状態を保存しない。-server で手元のサーバーを使う
+            let server = UserDefaults.standard.string(forKey: "server").flatMap { URL(string: $0) }
+            Share.shared.start(container.mainContext, file: nil, server: server ?? Share.server)
             return
         }
         #endif
@@ -20,6 +23,7 @@ struct WithistApp: App {
             fatalError("データを開けませんでした: \(error)")
         }
         Seed.run(container.mainContext)
+        Share.shared.start(container.mainContext, file: Share.defaultFile)
     }
 
     var body: some Scene {
@@ -73,6 +77,12 @@ struct RootView: View {
         .tint(Color.primary)
         .background { FirstTabLongPress { if path.isEmpty { isDrawing = true } } }
         .background { ReminderSync() }
+        .modifier(ShareEvents(path: $path) {
+            guard isShowingSettings || isDrawing else { return false }
+            isShowingSettings = false
+            isDrawing = false
+            return true
+        })
         .sheet(isPresented: $isDrawing) { DrawSheet() }
         .sheet(isPresented: $isShowingSettings) { SettingsScreen() }
         .sensoryFeedback(.impact, trigger: isDrawing) { _, isOn in isOn }
@@ -87,6 +97,47 @@ struct RootView: View {
             }
             Router.shared.open = nil
         }
+    }
+}
+
+/// 同期と、招待のリンク、共有についての知らせ
+private struct ShareEvents: ViewModifier {
+    private struct Invite: Identifiable { let id: String }
+
+    @Binding var path: [Route]
+    /// 開いているシートを閉じる。閉じるものがあったら true
+    let closeSheets: () -> Bool
+    @State private var invite: Invite?
+
+    init(path: Binding<[Route]>, closeSheets: @escaping () -> Bool) {
+        _path = path
+        self.closeSheets = closeSheets
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .background { ShareSync() }
+            .onOpenURL { url in
+                if url.scheme == "withist", url.host() == "join" { Router.shared.invite = Share.code(from: url.path()) }
+            }
+            .onChange(of: Router.shared.invite, initial: true) { _, code in
+                guard let code else { return }
+                Router.shared.invite = nil
+                let isBusy = closeSheets()
+                Task {
+                    if isBusy { try? await Task.sleep(for: .milliseconds(600)) }
+                    invite = Invite(id: code)
+                }
+            }
+            .onChange(of: Router.shared.close) { _, isClosing in
+                guard isClosing else { return }
+                path.removeAll()
+                Router.shared.close = false
+            }
+            .sheet(item: $invite) { ShareSheet(code: $0.id) }
+            .alert(Share.shared.notice ?? "", isPresented: Binding { Share.shared.notice != nil } set: { if !$0 { Share.shared.notice = nil } }) {
+                Button("OK") {}
+            }
     }
 }
 
