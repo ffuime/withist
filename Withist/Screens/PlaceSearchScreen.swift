@@ -51,6 +51,7 @@ struct PlaceSearchScreen: View {
                 }
             }
         }
+        .tint(Color.brand)
         .navigationTitle("場所")
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "お店や施設の名前")

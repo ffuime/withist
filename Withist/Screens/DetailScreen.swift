@@ -8,6 +8,7 @@ struct DetailScreen: View {
     @Environment(\.dismiss) private var dismiss
     @State private var isEditing = false
     @State private var isAchieving = false
+    @State private var reverting: Item?
     @State private var deleting: Item?
 
     var body: some View {
@@ -24,6 +25,12 @@ struct DetailScreen: View {
                         .accessibilityAddTraits(.isHeader)
                     if let date = item.date {
                         Text(date.japanese).foregroundStyle(.secondary)
+                        if let note = reminderNote {
+                            Label { Text(note) } icon: { QIcon(name: "bell", size: 16) }
+                                .labelIconToTitleSpacing(4)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -34,24 +41,20 @@ struct DetailScreen: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
-                if let placeID = item.placeID, let url = Places.mapURL(placeID: placeID, title: item.title) {
-                    Link(destination: url) {
-                        HStack(spacing: 8) {
-                            QIcon(name: "map-pin", size: 20)
-                            Text("Google マップで開く")
-                            QIcon(name: "external-link", size: 16).foregroundStyle(.secondary)
-                        }
-                        .font(.subheadline.weight(.medium))
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: 16) {
+                    if let url = item.linkURL { link(url.host() ?? "リンクを開く", icon: "link", to: url) }
+                    if let url = item.mapURL { link("Google マップで開く", icon: "map-pin", to: url) }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
 
-                if item.kind == .wish { achievement }
+                if item.kind == .wish { achievement.padding(.top, 20) }
             }
             .padding(.horizontal, 24)
             .padding(.bottom, 32)
         }
+        .tint(Color.brand)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarVisibility(.hidden, for: .tabBar)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button { isEditing = true } label: { Label("編集", image: "q-edit") }
@@ -63,6 +66,7 @@ struct DetailScreen: View {
         }
         .sheet(isPresented: $isEditing) { EditorSheet(kind: item.kind, item: item, genre: nil) }
         .sheet(isPresented: $isAchieving) { AchieveSheet(item: item) }
+        .revertAlert($reverting)
         .deleteAlert($deleting) { item in
             dismiss()
             // 戻る動きが終わってから消す。先に消すと、画面が消えたデータを読んでしまう
@@ -83,18 +87,27 @@ struct DetailScreen: View {
                 Label { Text("\(date.japanese)に達成") } icon: { QIcon(name: "check-circle", size: 22) }
                     .font(.headline)
                     .foregroundStyle(Color.brand)
-                Button("未達成に戻す") { withAnimation { item.unachieve() } }
+                Button("未達成に戻す") { reverting = item }
                     .buttonStyle(.glass)
             }
         } else {
-            Button { isAchieving = true } label: {
-                Label { Text("達成") } icon: { QIcon(name: "check", size: 22) }
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 36)
+            MainButton(title: "達成", icon: "check") { isAchieving = true }
+        }
+    }
+
+    private var reminderNote: String? {
+        let parts = [item.repeatsYearly ? "毎年" : nil, item.isAchieved ? nil : item.reminderDays.map { "\(Reminders.label($0))に通知" }]
+        return parts.compactMap { $0 }.isEmpty ? nil : parts.compactMap { $0 }.joined(separator: "・")
+    }
+
+    private func link(_ title: String, icon: String, to url: URL) -> some View {
+        Link(destination: url) {
+            HStack(spacing: 8) {
+                QIcon(name: icon, size: 20)
+                Text(title).lineLimit(1)
+                QIcon(name: "external-link", size: 16).foregroundStyle(.secondary)
             }
-            .buttonStyle(.glassProminent)
-            .tint(Color.brandFill)
+            .font(.subheadline.weight(.medium))
         }
     }
 }

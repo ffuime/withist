@@ -21,6 +21,14 @@ enum Photos {
         }.value
     }
 
+    /// 写真の一部を切り取る
+    static func crop(_ image: UIImage, to rect: CGRect) -> Data? {
+        let bounds = CGRect(x: 0, y: 0, width: image.cgImage?.width ?? 0, height: image.cgImage?.height ?? 0)
+        let rect = rect.integral.intersection(bounds)
+        guard rect.width >= 1, rect.height >= 1, let cut = image.cgImage?.cropping(to: rect) else { return nil }
+        return UIImage(cgImage: cut).jpegData(compressionQuality: 0.88)
+    }
+
     nonisolated private static func downsample(_ data: Data, maxPixel: CGFloat) -> CGImage? {
         guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary) else { return nil }
         return CGImageSourceCreateThumbnailAtIndex(source, 0, [

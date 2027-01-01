@@ -10,51 +10,42 @@ enum SortKey: String, CaseIterable, Identifiable {
         case .newest: "追加が新しい順"
         case .oldest: "追加が古い順"
         case .title: "名前順"
-        case .genre: "ジャンル順"
+        case .genre: "カテゴリ順"
         case .date: "日付順"
         case .achieved: "達成が新しい順"
         }
     }
 
     static func options(_ kind: Kind) -> [SortKey] {
-        [.newest, .oldest, .title, .genre, kind == .wish ? .achieved : .date]
+        [.newest, .oldest, .title, .genre, .date] + (kind == .wish ? [.achieved] : [])
     }
-}
 
-enum PlaceFilter: String, CaseIterable, Identifiable {
-    case all, with, without
-
-    var id: String { rawValue }
-    var title: String {
+    /// 渡す並びは追加が新しい順。同じ値どうしはその並びを保つ
+    func sorted(_ list: [Item]) -> [Item] {
         switch self {
-        case .all: "すべて"
-        case .with: "場所あり"
-        case .without: "場所なし"
+        case .newest: list
+        case .oldest: list.reversed()
+        case .title: list.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        case .genre: list.sorted { ($0.genre?.order ?? .max) < ($1.genre?.order ?? .max) }
+        case .date: list.sorted { ($0.date ?? .distantFuture) < ($1.date ?? .distantFuture) }
+        case .achieved: list.sorted { ($0.achievedAt ?? $0.createdAt) > ($1.achievedAt ?? $1.createdAt) }
         }
     }
 }
 
-enum GenreFilter: Hashable { case all, other, genre(UUID) }
-
 struct ListScreen: View {
     let kind: Kind
 
-    @Environment(\.modelContext) private var context
     @Query private var items: [Item]
     @Query private var genres: [Genre]
     @AppStorage private var sort: SortKey
 
-    @State private var path: [UUID] = []
+    @State private var path: [Route] = []
     @State private var showsAchieved = false
-    @State private var genreFilter = GenreFilter.all
-    @State private var placeFilter = PlaceFilter.all
-    @State private var memoOnly = false
-
+    @State private var categories = CategorySelection()
     @State private var isAdding = false
     @State private var isShowingSettings = false
-    @State private var editing: Item?
-    @State private var achieving: Item?
-    @State private var deleting: Item?
+    @State private var isShowingCategories = false
 
     init(kind: Kind) {
         self.kind = kind
@@ -67,22 +58,27 @@ struct ListScreen: View {
     var body: some View {
         NavigationStack(path: $path) {
             list
-                .navigationTitle(kind.title)
-                .toolbarTitleDisplayMode(.inlineLarge)
+                .tint(Color.brand)
+                .toolbarTitleDisplayMode(.inline)
                 .toolbar { toolbar }
-                .navigationDestination(for: UUID.self) { id in
-                    if let item = items.first(where: { $0.id == id }) { DetailScreen(item: item) }
+                .navigationDestination(for: Route.self) { route in
+                    switch route {
+                    case .item(let id):
+                        if let item = items.first(where: { $0.id == id }) { DetailScreen(item: item) }
+                    case .search:
+                        SearchScreen(kind: kind)
+                    }
                 }
         }
+        // ツールバーのアイコンは黒(ダークでは白)。中身は list 側でブランドカラーに戻す
+        .tint(Color.primary)
         .sheet(isPresented: $isAdding) { EditorSheet(kind: kind, item: nil, genre: selectedGenre) }
-        .sheet(item: $editing) { EditorSheet(kind: kind, item: $0, genre: nil) }
-        .sheet(item: $achieving) { AchieveSheet(item: $0) }
         .sheet(isPresented: $isShowingSettings) { SettingsScreen() }
-        .deleteAlert($deleting) { item in
-            withAnimation {
-                context.delete(item)
-                try? context.save()
-            }
+        .sheet(isPresented: $isShowingCategories) { GenresSheet(kind: kind) }
+        .onChange(of: Router.shared.open, initial: true) { _, id in
+            guard let id, items.contains(where: { $0.id == id }) else { return }
+            path = [.item(id)]
+            Router.shared.open = nil
         }
     }
 
@@ -90,57 +86,21 @@ struct ListScreen: View {
 
     private var list: some View {
         let shown = visibleItems
-        return List(shown) { item in
-            NavigationLink(value: item.id) { ItemRow(item: item) }
-                .navigationLinkIndicatorVisibility(.hidden)
-                .listRowSeparator(item.id == shown.first?.id ? .hidden : .automatic, edges: .top)
-                .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
-                .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                    if kind == .wish { achieveButton(item) }
-                    Button { editing = item } label: { Label("編集", image: "q-edit") }
-                        .tint(.orange)
-                }
-                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                    // role を付けると、確認の前に行が消えて見えてしまう
-                    Button { deleting = item } label: { Label("削除", image: "q-trash") }
-                        .tint(.red)
-                }
-        }
-        .listStyle(.plain)
-        .contentMargins(.bottom, 88, for: .scrollContent)
-        .overlay { if shown.isEmpty { emptyView } }
-        .animation(.default, value: shown.map(\.id))
-        .safeAreaBar(edge: .top, spacing: 0) { header }
-        .overlay(alignment: .bottomTrailing) { addButton }
-    }
-
-    @ViewBuilder private func achieveButton(_ item: Item) -> some View {
-        if item.isAchieved {
-            Button { withAnimation { item.unachieve() } } label: { Label("未達成に戻す", image: "q-undo") }
-                .tint(.gray)
-        } else {
-            Button { achieving = item } label: { Label("達成", image: "q-check") }
-                .tint(Color.brandFill)
-        }
+        return ItemList(items: shown, genres: genres)
+            .contentMargins(.bottom, 104, for: .scrollContent)
+            .overlay { if shown.isEmpty { emptyView } }
+            .gesture(BlankSwipe { direction in
+                guard kind == .wish else { return }
+                withAnimation { showsAchieved = direction < 0 }
+            })
+            .safeAreaBar(edge: .top, spacing: 0) { header }
+            .overlay(alignment: .bottomTrailing) { addButton }
+            .sensoryFeedback(.selection, trigger: showsAchieved)
     }
 
     private var header: some View {
         VStack(spacing: 10) {
-            ScrollView(.horizontal) {
-                GlassEffectContainer(spacing: 4) {
-                    HStack(spacing: 8) {
-                        Chip(title: "すべて", isOn: activeGenre == .all) { select(.all) }
-                        ForEach(genres) { genre in
-                            Chip(title: genre.name, icon: genre.icon, isOn: activeGenre == .genre(genre.id)) { select(.genre(genre.id)) }
-                        }
-                        Chip(title: "その他", icon: "shapes", isOn: activeGenre == .other) { select(.other) }
-                    }
-                }
-                .padding(.horizontal, 16)
-            }
-            .scrollIndicators(.hidden)
-            .scrollClipDisabled()
-
+            CategoryChips(genres: genres, selection: $categories) { isShowingCategories = true }
             if kind == .wish {
                 Picker("達成の状態", selection: $showsAchieved.animation()) {
                     Text("未達成").tag(false)
@@ -155,11 +115,13 @@ struct ListScreen: View {
 
     private var addButton: some View {
         Button { isAdding = true } label: {
-            QIcon(name: "plus", size: 26).frame(width: 44, height: 44)
+            QIcon(name: "plus", size: 34)
+                .foregroundStyle(.white)
+                .frame(width: 72, height: 72)
+                .contentShape(.circle)
         }
-        .buttonStyle(.glassProminent)
-        .buttonBorderShape(.circle)
-        .tint(Color.brandFill)
+        .buttonStyle(.plain)
+        .glassEffect(.regular.tint(Color.brandFill).interactive(), in: .circle)
         .accessibilityLabel("追加")
         .padding(.trailing, 18)
         .padding(.bottom, 14)
@@ -174,20 +136,20 @@ struct ListScreen: View {
         } description: {
             Text(emptyMessage)
         } actions: {
-            if isFiltered {
-                Button("絞り込みを解除", action: clearFilters).buttonStyle(.glass)
+            if !categories.isAll {
+                Button("すべて表示") { withAnimation { categories.clear() } }.buttonStyle(.glass)
             }
         }
     }
 
     private var emptyTitle: String {
-        if isFiltered { return "当てはまるものがありません" }
+        if !categories.isAll { return "当てはまるものがありません" }
         if showsAchieved { return "達成したものはまだありません" }
         return kind == .wish ? "やりたいことを入れよう" : "大切なことを残そう"
     }
 
     private var emptyMessage: String {
-        if isFiltered { return "ジャンルや絞り込みを変えてみてください。" }
+        if !categories.isAll { return "ほかのカテゴリを選んでみてください。" }
         if showsAchieved { return "達成すると、写真と一緒にここに並びます。" }
         return "右下の＋から追加できます。"
     }
@@ -196,17 +158,7 @@ struct ListScreen: View {
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItemGroup(placement: .topBarTrailing) {
-            Menu {
-                Picker("場所", selection: $placeFilter) {
-                    ForEach(PlaceFilter.allCases) { Text($0.title).tag($0) }
-                }
-                Toggle("メモあり", isOn: $memoOnly)
-                if isFiltered {
-                    Button("絞り込みを解除", action: clearFilters)
-                }
-            } label: {
-                Label("絞り込み", image: hasMenuFilter ? "q-filter-fill" : "q-filter")
-            }
+            Button { path.append(.search) } label: { Label("検索", image: "q-search") }
             Menu {
                 Picker("並び替え", selection: $sort) {
                     ForEach(SortKey.options(kind)) { Text($0.title).tag($0) }
@@ -218,108 +170,13 @@ struct ListScreen: View {
         }
     }
 
-    // MARK: 絞り込みと並び替え
-
-    private var hasMenuFilter: Bool { placeFilter != .all || memoOnly }
-    private var isFiltered: Bool { hasMenuFilter || activeGenre != .all }
-
-    /// 選んでいたジャンルが設定で消されたら「すべて」に戻す
-    private var activeGenre: GenreFilter {
-        if case .genre(let id) = genreFilter, !genres.contains(where: { $0.id == id }) { return .all }
-        return genreFilter
-    }
-
+    /// 追加するときに最初から選んでおくカテゴリ。1つだけ選んでいるときに使う
     private var selectedGenre: Genre? {
-        guard case .genre(let id) = activeGenre else { return nil }
+        guard categories.keys.count == 1, case .genre(let id) = categories.keys.first else { return nil }
         return genres.first { $0.id == id }
     }
 
-    private func select(_ filter: GenreFilter) {
-        withAnimation { genreFilter = activeGenre == filter ? .all : filter }
-    }
-
-    private func clearFilters() {
-        withAnimation {
-            genreFilter = .all
-            placeFilter = .all
-            memoOnly = false
-        }
-    }
-
     private var visibleItems: [Item] {
-        let list = items.filter { item in
-            if kind == .wish, item.isAchieved != showsAchieved { return false }
-            switch activeGenre {
-            case .all: break
-            case .other: if item.genre != nil { return false }
-            case .genre(let id): if item.genre?.id != id { return false }
-            }
-            switch placeFilter {
-            case .all: break
-            case .with: if item.placeID == nil { return false }
-            case .without: if item.placeID != nil { return false }
-            }
-            return !memoOnly || !item.memo.isEmpty
-        }
-        // items は追加が新しい順。同じ値どうしはその並びを保つ
-        switch sort {
-        case .newest: return list
-        case .oldest: return list.reversed()
-        case .title: return list.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
-        case .genre: return list.sorted { ($0.genre?.order ?? .max) < ($1.genre?.order ?? .max) }
-        case .date: return list.sorted { ($0.date ?? .distantFuture) < ($1.date ?? .distantFuture) }
-        case .achieved: return list.sorted { ($0.achievedAt ?? $0.createdAt) > ($1.achievedAt ?? $1.createdAt) }
-        }
-    }
-}
-
-struct ItemRow: View {
-    let item: Item
-
-    var body: some View {
-        HStack(spacing: 12) {
-            ItemImage(item: item, style: .thumbnail).frame(width: 56, height: 56)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(item.title)
-                    .font(.body.weight(.semibold))
-                    .strikethrough(item.isAchieved)
-                if !detail.isEmpty {
-                    Text(detail)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .strikethrough(item.isAchieved)
-                }
-            }
-            .lineLimit(1)
-            .truncationMode(.tail)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            HStack(spacing: 6) {
-                QIcon(name: item.genreIcon, size: 20)
-                    .foregroundStyle(item.genreTint.color)
-                    .accessibilityElement()
-                    .accessibilityLabel(item.genreName)
-                Avatar(size: 24)
-            }
-        }
-        .opacity(item.isAchieved ? 0.5 : 1)
-        .contentShape(.rect)
-    }
-
-    /// 改行は空白にして、1行に入るだけ見せる
-    private var detail: String {
-        let memo = item.memo.split(whereSeparator: \.isNewline).joined(separator: " ")
-        return [item.date?.japanese, memo.isEmpty ? nil : memo].compactMap { $0 }.joined(separator: "・")
-    }
-}
-
-extension View {
-    func deleteAlert(_ item: Binding<Item?>, delete: @escaping (Item) -> Void) -> some View {
-        alert("削除しますか？", isPresented: Binding { item.wrappedValue != nil } set: { if !$0 { item.wrappedValue = nil } },
-              presenting: item.wrappedValue) { target in
-            Button("削除", role: .destructive) { delete(target) }
-            Button("キャンセル", role: .cancel) {}
-        } message: { target in
-            Text("「\(target.title)」を削除します。元に戻せません。")
-        }
+        sort.sorted(items.filter { (kind == .precious || $0.isAchieved == showsAchieved) && categories.contains($0) })
     }
 }

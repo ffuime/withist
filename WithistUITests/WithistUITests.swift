@@ -44,6 +44,33 @@ final class WithistUITests: XCTestCase {
         XCTAssertTrue(row("川沿いの喫茶店").waitForExistence(timeout: 5))
         XCTAssertTrue(row("湖畔のコテージ").waitForNonExistence(timeout: 5))
         shot("02-chip")
+        // 行のない所を払うと、達成済みと未達成が入れ替わる
+        swipeBlank(from: 0.85, to: 0.15)
+        XCTAssertTrue(app.buttons["達成済み"].firstMatch.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        swipeBlank(from: 0.15, to: 0.85)
+        XCTAssertTrue(app.buttons["未達成"].firstMatch.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        XCTAssertTrue(row("川沿いの喫茶店").waitForExistence(timeout: 5))
+
+        // 長押しで複数選択
+        app.buttons["旅行"].firstMatch.press(forDuration: 1)
+        XCTAssertTrue(row("湖畔のコテージ").waitForExistence(timeout: 5))
+        XCTAssertTrue(row("川沿いの喫茶店").exists)
+        app.buttons["ごはん"].firstMatch.tap()
+        XCTAssertTrue(row("手打ちそば").waitForExistence(timeout: 5))
+        XCTAssertFalse(row("模様替え").exists)
+        shot("02b-multiple")
+
+        // いちばん右のボタンからカテゴリの設定を開く
+        let settings = app.buttons["カテゴリの設定"].firstMatch
+        for _ in 0..<6 where !settings.isHittable { dragChips(from: 0.9, to: 0.1) }
+        shot("02c-chips-end")
+        settings.tap()
+        XCTAssertTrue(app.buttons["カテゴリを追加"].waitForExistence(timeout: 5))
+        app.buttons["編集"].firstMatch.tap()
+        shot("02d-categories-editing")
+        app.buttons["閉じる"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["カテゴリを追加"].waitForNonExistence(timeout: 5))
+        for _ in 0..<6 where !app.buttons["すべて"].firstMatch.isHittable { dragChips(from: 0.1, to: 0.9) }
         app.buttons["すべて"].firstMatch.tap()
 
         app.buttons["並び替え"].firstMatch.tap()
@@ -59,6 +86,7 @@ final class WithistUITests: XCTestCase {
 
         row("湖畔のコテージ").tap()
         XCTAssertTrue(app.buttons["達成"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.tabBars.buttons["大切"].isHittable)
         shot("05-detail-wide")
         app.buttons["達成"].tap()
         XCTAssertTrue(app.buttons["達成にする"].waitForExistence(timeout: 5))
@@ -66,10 +94,16 @@ final class WithistUITests: XCTestCase {
         app.buttons["達成にする"].tap()
         XCTAssertTrue(app.buttons["未達成に戻す"].waitForExistence(timeout: 5))
         shot("07-detail-achieved")
+        app.buttons["未達成に戻す"].firstMatch.tap()
+        XCTAssertTrue(app.alerts.buttons["キャンセル"].waitForExistence(timeout: 5))
+        shot("07b-revert")
+        app.alerts.buttons["キャンセル"].tap()
+        XCTAssertTrue(app.alerts.firstMatch.waitForNonExistence(timeout: 5))
         app.buttons["削除"].firstMatch.tap()
         XCTAssertTrue(app.alerts.buttons["削除"].waitForExistence(timeout: 5))
         app.alerts.buttons["削除"].tap()
         XCTAssertTrue(app.buttons["追加"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.tabBars.buttons["大切"].wait(for: \.isHittable, toEqual: true, timeout: 5))
         app.buttons["達成済み"].firstMatch.tap()
         XCTAssertTrue(row("花火大会").waitForExistence(timeout: 5))
         XCTAssertFalse(row("湖畔のコテージ").exists)
@@ -96,6 +130,15 @@ final class WithistUITests: XCTestCase {
         }
         XCTAssertTrue(picked.exists)
         shot("31-photo-selected")
+        app.buttons["切り抜く"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["完了"].waitForExistence(timeout: 5))
+        shot("31b-crop")
+        app.buttons["4:3"].tap()
+        app.descendants(matching: .any)["切り抜く写真"].firstMatch.pinch(withScale: 2, velocity: 1)
+        shot("31c-crop-zoomed")
+        app.buttons["完了"].tap()
+        XCTAssertTrue(app.buttons["完了"].waitForNonExistence(timeout: 5))
+        shot("31d-cropped")
         app.buttons["達成にする"].tap()
         XCTAssertTrue(app.buttons["未達成に戻す"].waitForExistence(timeout: 5))
         shot("32-detail-photo")
@@ -128,6 +171,16 @@ final class WithistUITests: XCTestCase {
         app.buttons["達成にする"].tap()
         XCTAssertTrue(cafe.waitForNonExistence(timeout: 5))
 
+        // 長押しのメニューからカテゴリを変える
+        row("気球に乗る").press(forDuration: 1.2)
+        XCTAssertTrue(app.buttons["カテゴリを変更"].waitForExistence(timeout: 5))
+        shot("13-menu")
+        app.buttons["カテゴリを変更"].tap()
+        let fun = app.buttons.matching(NSPredicate(format: "label == '遊び'")).allElementsBoundByIndex.last { $0.isHittable }
+        fun?.tap()
+        XCTAssertTrue(app.buttons["カテゴリを変更"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.images["遊び"].firstMatch.exists || row("遊び").exists)
+
         drag(row("模様替え"), from: 0.95, to: 0.02)
         app.alerts.buttons["削除"].tap()
         XCTAssertTrue(row("模様替え").waitForNonExistence(timeout: 5))
@@ -153,11 +206,19 @@ final class WithistUITests: XCTestCase {
         let title = app.textFields["大切なこと"]
         XCTAssertTrue(title.waitForExistence(timeout: 5))
         title.tap()
-        title.typeText("Coffee without sugar")
         shot("22-add")
+        title.typeText("Coffee without sugar")
+        app.swipeUp()
+        app.buttons["リンクを追加"].firstMatch.tap()
+        app.textFields["リンク"].typeText("bad")
+        XCTAssertFalse(app.buttons["保存"].firstMatch.isEnabled)
+        app.textFields["リンク"].typeText(".example.com/coffee")
+        XCTAssertTrue(app.buttons["保存"].firstMatch.isEnabled)
+        shot("22b-link")
         app.buttons["保存"].firstMatch.tap()
         XCTAssertTrue(row("Coffee without sugar").waitForExistence(timeout: 5))
         row("Coffee without sugar").tap()
+        XCTAssertTrue(app.buttons["bad.example.com"].exists || app.links["bad.example.com"].exists)
         shot("23-detail-icon")
         XCTAssertFalse(app.buttons["達成"].exists)
         app.navigationBars.buttons.firstMatch.tap()
@@ -170,10 +231,97 @@ final class WithistUITests: XCTestCase {
         XCTAssertTrue(app.buttons["ライト"].isSelected)
         shot("24b-settings-light")
         row("やりたい").tap()
-        XCTAssertTrue(app.buttons["ジャンルを追加"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["カテゴリを追加"].waitForExistence(timeout: 5))
         shot("25-genres")
         app.buttons["ごはん"].firstMatch.tap()
-        XCTAssertTrue(app.navigationBars["ジャンルを編集"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["編集"].waitForExistence(timeout: 5))
         shot("26-genre-editor")
+    }
+
+    func testSearch() {
+        launch("-theme", "light")
+        XCTAssertTrue(row("湖畔のコテージ").waitForExistence(timeout: 20))
+        app.buttons["検索"].firstMatch.tap()
+        let field = app.textFields["やりたいを検索"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["9件"].waitForExistence(timeout: 5))
+        shot("40-search")
+        field.tap()
+        field.typeText("EXAMPLE")
+        XCTAssertTrue(app.staticTexts["1件"].waitForExistence(timeout: 5))
+        XCTAssertTrue(row("屋上のプラネタリウム").exists)
+        shot("41-search-word")
+        app.buttons["入力を消す"].tap()
+        app.buttons["達成済み"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["2件"].waitForExistence(timeout: 5))
+        app.buttons["達成済み"].firstMatch.tap()
+        app.buttons["場所あり"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["2件"].waitForExistence(timeout: 5))
+        app.buttons["カフェ"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["1件"].waitForExistence(timeout: 5))
+        shot("42-search-filter")
+        row("川沿いの喫茶店").tap()
+        XCTAssertTrue(app.buttons["達成"].waitForExistence(timeout: 5))
+    }
+
+    func testDraw() {
+        launch("-theme", "light")
+        XCTAssertTrue(row("湖畔のコテージ").waitForExistence(timeout: 20))
+        // 「大切」の長押しでは開かない
+        app.tabBars.buttons["大切"].press(forDuration: 1.2)
+        XCTAssertFalse(app.buttons["抽選する"].waitForExistence(timeout: 2))
+        app.tabBars.buttons["やりたい"].press(forDuration: 1.2)
+        XCTAssertTrue(app.buttons["抽選する"].waitForExistence(timeout: 5))
+        shot("50-draw")
+        app.buttons["抽選する"].tap()
+        XCTAssertTrue(app.buttons["詳細を見る"].waitForExistence(timeout: 10))
+        shot("51-draw-result")
+        app.buttons["カフェ"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["抽選する"].waitForExistence(timeout: 5))
+        app.buttons["抽選する"].tap()
+        XCTAssertTrue(app.buttons["詳細を見る"].waitForExistence(timeout: 10))
+        app.buttons["詳細を見る"].tap()
+        XCTAssertTrue(app.buttons["達成"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["川沿いの喫茶店"].firstMatch.exists)
+    }
+
+    /// 日付を入れると本当に通知が届き、押すとその項目が開く
+    func testReminder() {
+        launch("-theme", "light", "-demoReminder", "3")
+        XCTAssertTrue(row("湖畔のコテージ").waitForExistence(timeout: 20))
+        app.buttons["追加"].firstMatch.tap()
+        let title = app.textFields["やりたいこと"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        title.tap()
+        title.typeText("Picnic day")
+        app.swipeUp()
+        app.swipeUp()
+        app.switches["予定日"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let allow = springboard.alerts.buttons.matching(NSPredicate(format: "label IN {'Allow', '許可'}")).firstMatch
+        XCTAssertTrue(allow.waitForExistence(timeout: 10))
+        allow.tap()
+        app.swipeUp()
+        shot("60-date")
+        app.buttons["保存"].firstMatch.tap()
+        XCTAssertTrue(row("Picnic day").waitForExistence(timeout: 5))
+        XCUIDevice.shared.press(.home)
+        let banner = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Picnic day'")).firstMatch
+        XCTAssertTrue(banner.waitForExistence(timeout: 200))
+        shot("61-notification")
+        banner.tap()
+        XCTAssertTrue(app.buttons["達成"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["Picnic day"].firstMatch.exists)
+        shot("62-opened")
+    }
+
+    private func dragChips(from: CGFloat, to: CGFloat) {
+        app.coordinate(withNormalizedOffset: CGVector(dx: from, dy: 0.162))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: to, dy: 0.162)))
+    }
+
+    private func swipeBlank(from: CGFloat, to: CGFloat) {
+        app.coordinate(withNormalizedOffset: CGVector(dx: from, dy: 0.66))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: to, dy: 0.66)))
     }
 }

@@ -6,8 +6,10 @@ struct WithistApp: App {
     private let container: ModelContainer
 
     init() {
+        Reminders.start()
         #if DEBUG
         if Demo.isOn {
+            Reminders.check()
             container = Demo.container()
             return
         }
@@ -31,7 +33,9 @@ struct WithistApp: App {
 }
 
 struct RootView: View {
+    @Environment(\.modelContext) private var context
     @State private var tab = Kind.wish
+    @State private var isDrawing = false
     @AppStorage(Theme.key) private var theme = Theme.system
 
     var body: some View {
@@ -42,8 +46,17 @@ struct RootView: View {
                 }
             }
         }
+        .background { FirstTabLongPress { isDrawing = true } }
+        .background { ReminderSync() }
+        .sheet(isPresented: $isDrawing) { DrawSheet() }
+        .sensoryFeedback(.impact, trigger: isDrawing) { _, isOn in isOn }
         .onAppear { theme.apply() }
         .onChange(of: theme) { theme.apply() }
+        .onChange(of: Router.shared.open, initial: true) { _, id in
+            guard let id else { return }
+            let found = try? context.fetch(FetchDescriptor<Item>(predicate: #Predicate { $0.id == id })).first
+            if let found { tab = found.kind }
+        }
     }
 }
 

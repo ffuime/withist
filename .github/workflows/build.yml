@@ -49,7 +49,7 @@ jobs:
         part: [a, b]
     env:
       DEVELOPER_DIR: /Applications/Xcode_${{ matrix.ios == 27 && '27.2' || '26.6' }}.app/Contents/Developer
-      TESTS: ${{ matrix.part == 'a' && 'testListFilterAndDetail testAchieveWithPhoto' || 'testSwipes testAddPreciousAndSettings' }}
+      TESTS: ${{ matrix.part == 'a' && 'testListFilterAndDetail testAchieveWithPhoto testSearch' || 'testSwipes testAddPreciousAndSettings testDraw testReminder' }}
       TEST_RUNNER_SHOTS_DIR: ${{ github.workspace }}/shots
     steps:
       - uses: actions/checkout@v7

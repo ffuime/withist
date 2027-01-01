@@ -6,26 +6,22 @@ struct AchieveSheet: View {
     let item: Item
 
     @Environment(\.dismiss) private var dismiss
-    @State private var selection: PhotosPickerItem?
-    @State private var photo: Data?
-    @State private var preview: UIImage?
-    @State private var isLoading = false
-    @State private var failed = false
+    @State private var photo = PhotoDraft()
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 20) {
+            VStack(spacing: 18) {
                 Text(item.title)
                     .font(.title2.bold())
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
 
-                PhotosPicker(selection: $selection, matching: .images) {
+                PhotosPicker(selection: $photo.selection, matching: .images) {
                     Color(.secondarySystemBackground)
                         .overlay {
-                            if let preview {
-                                Image(uiImage: preview).resizable().scaledToFill()
-                            } else if isLoading {
+                            if let image = photo.image {
+                                Image(uiImage: image).resizable().scaledToFill()
+                            } else if photo.isLoading {
                                 ProgressView()
                             } else {
                                 VStack(spacing: 10) {
@@ -39,62 +35,52 @@ struct AchieveSheet: View {
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(preview == nil ? "写真を添える" : "写真を選び直す")
+                .accessibilityLabel(photo.image == nil ? "写真を添える" : "写真を選び直す")
 
-                if failed {
+                if photo.image != nil {
+                    HStack(spacing: 10) {
+                        small("切り抜く", icon: "crop") { photo.isCropping = true }
+                        small("写真を外す", icon: "trash") { photo.remove() }
+                    }
+                }
+
+                if photo.failed {
                     Text("写真を読み込めませんでした。別の写真を選んでください。")
                         .font(.footnote)
                         .foregroundStyle(.red)
                 }
 
-                Button {
-                    withAnimation { item.achieve(photo: photo) }
+                MainButton(title: "達成にする", icon: "check") {
+                    withAnimation { item.achieve(photo: photo.data) }
                     dismiss()
-                } label: {
-                    Text("達成にする")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 36)
                 }
-                .buttonStyle(.glassProminent)
-                .tint(Color.brandFill)
-                .disabled(isLoading)
+                .disabled(photo.isLoading)
             }
             .padding(.horizontal, 24)
             .padding(.bottom, 16)
+            .tint(Color.brand)
             .navigationTitle("達成")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                ToolbarItem(placement: .topBarLeading) {
                     Button { dismiss() } label: { Label("閉じる", image: "q-close") }
-                }
-                if photo != nil {
-                    ToolbarItem(placement: .primaryAction) {
-                        Button("写真を外す") {
-                            selection = nil
-                            photo = nil
-                            preview = nil
-                        }
-                    }
                 }
             }
         }
+        .tint(Color.primary)
+        .cropper(photo)
         .presentationDetents([.medium, .large])
         .presentationBackground(Color(.systemBackground))
-        .task(id: selection) { await load() }
     }
 
-    private func load() async {
-        guard let selection else { return }
-        isLoading = true
-        failed = false
-        defer { isLoading = false }
-        guard let raw = try? await selection.loadTransferable(type: Data.self), let data = await Photos.compress(raw) else {
-            failed = !Task.isCancelled
-            return
+    private func small(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                QIcon(name: icon, size: 17)
+                Text(title)
+            }
+            .font(.subheadline.weight(.medium))
         }
-        guard !Task.isCancelled else { return }
-        photo = data
-        preview = UIImage(data: data)
+        .buttonStyle(.glass)
     }
 }

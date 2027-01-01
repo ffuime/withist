@@ -7,6 +7,7 @@ struct SettingsScreen: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage(Theme.key) private var theme = Theme.system
     @AppStorage(Profile.nameKey) private var name = ""
+    @AppStorage(Reminders.timeKey) private var reminderMinutes = Reminders.defaultTime
 
     @State private var backup: BackupFile?
     @State private var isImporting = false
@@ -31,10 +32,18 @@ struct SettingsScreen: View {
                     .pickerStyle(.segmented)
                 }
 
-                Section("ジャンル") {
+                Section("カテゴリ") {
                     ForEach(Kind.allCases) { kind in
                         NavigationLink { GenresScreen(kind: kind) } label: { row(kind.title, icon: kind.icon) }
                     }
+                }
+
+                Section {
+                    DatePicker(selection: reminderTime, displayedComponents: .hourAndMinute) { row("知らせる時刻", icon: "bell") }
+                } header: {
+                    Text("通知")
+                } footer: {
+                    Text("日付を入れた項目を、この時刻に知らせます。知らせる日は項目ごとに選べます。")
                 }
 
                 Section("場所") {
@@ -66,14 +75,16 @@ struct SettingsScreen: View {
                     }
                 }
             }
+            .tint(Color.brand)
             .navigationTitle("設定")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                ToolbarItem(placement: .topBarLeading) {
                     Button { dismiss() } label: { Label("閉じる", image: "q-close") }
                 }
             }
         }
+        .tint(Color.primary)
         .fileExporter(isPresented: Binding { backup != nil } set: { if !$0 { backup = nil } }, document: backup,
                       contentType: .json, defaultFilename: "Withist-\(Date().formatted(.iso8601.year().month().day()))") { result in
             if case .failure(let error) = result { message = "書き出せませんでした。\(error.localizedDescription)" }
@@ -81,6 +92,15 @@ struct SettingsScreen: View {
         .fileImporter(isPresented: $isImporting, allowedContentTypes: [.json], onCompletion: restore)
         .alert(message ?? "", isPresented: Binding { message != nil } set: { if !$0 { message = nil } }) {
             Button("OK") {}
+        }
+    }
+
+    private var reminderTime: Binding<Date> {
+        Binding {
+            Calendar.current.date(bySettingHour: reminderMinutes / 60, minute: reminderMinutes % 60, second: 0, of: Date()) ?? Date()
+        } set: {
+            let parts = Calendar.current.dateComponents([.hour, .minute], from: $0)
+            reminderMinutes = (parts.hour ?? 9) * 60 + (parts.minute ?? 0)
         }
     }
 
@@ -126,9 +146,10 @@ struct ProfileScreen: View {
             }
             .listRowBackground(Color.clear)
             Section("名前") { TextField("名前", text: $name) }
-            Section("アイコン") { IconGrid(icons: Avatar.icons, style: .fill, tint: tint, selection: $icon) }
+            Section("アイコン") { IconGrid(icons: IconCatalog.avatar, style: .fill, tint: tint, selection: $icon) }
             Section("色") { TintGrid(selection: $tint) }
         }
+        .tint(Color.brand)
         .navigationTitle("プロフィール")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -169,7 +190,7 @@ struct PlacesSettingsScreen: View {
             Section {
                 LabeledContent("今月の写真取得", value: "\(Places.shared.photoCount) / \(Places.monthlyLimit)回")
             } footer: {
-                Text("写真の無料枠は月1,000回です。上限に達すると、翌月まで写真の代わりにジャンルのアイコンを表示します。数えるのはこのiPhoneの分だけです。")
+                Text("写真の無料枠は月1,000回です。上限に達すると、翌月まで写真の代わりにカテゴリのアイコンを表示します。数えるのはこのiPhoneの分だけです。")
             }
 
             Section {
@@ -180,6 +201,7 @@ struct PlacesSettingsScreen: View {
                 Text("キーの制限で「iOSアプリ」を選ぶときは、このIDを登録してください。")
             }
         }
+        .tint(Color.brand)
         .navigationTitle("Google APIキー")
         .navigationBarTitleDisplayMode(.inline)
     }

@@ -1,0 +1,168 @@
+import SwiftData
+import SwiftUI
+
+/// 画面の移り先
+enum Route: Hashable { case item(UUID), search }
+
+/// 項目の並び。スワイプと長押しの操作をまとめて持ち、一覧と検索の両方で使う
+struct ItemList: View {
+    let items: [Item]
+    let genres: [Genre]
+
+    @Environment(\.modelContext) private var context
+    @Environment(\.openURL) private var openURL
+    @State private var editing: Item?
+    @State private var achieving: Item?
+    @State private var reverting: Item?
+    @State private var deleting: Item?
+
+    var body: some View {
+        List(items) { item in
+            NavigationLink(value: Route.item(item.id)) { ItemRow(item: item) }
+                .navigationLinkIndicatorVisibility(.hidden)
+                .listRowSeparator(item.id == items.first?.id ? .hidden : .automatic, edges: .top)
+                .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
+                .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                    if item.kind == .wish { achieveButton(item).tint(item.isAchieved ? .gray : Color.brandFill) }
+                    editButton(item).tint(.orange)
+                }
+                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                    // role を付けると、確認の前に行が消えて見えてしまう
+                    Button { deleting = item } label: { Label("削除", image: "q-trash") }
+                        .tint(.red)
+                }
+                .contextMenu { menu(item) }
+        }
+        .listStyle(.plain)
+        .animation(.default, value: items.map(\.id))
+        .sheet(item: $editing) { EditorSheet(kind: $0.kind, item: $0, genre: nil) }
+        .sheet(item: $achieving) { AchieveSheet(item: $0) }
+        .revertAlert($reverting)
+        .deleteAlert($deleting) { item in
+            withAnimation {
+                context.delete(item)
+                try? context.save()
+            }
+        }
+    }
+
+    @ViewBuilder private func achieveButton(_ item: Item) -> some View {
+        if item.isAchieved {
+            Button { reverting = item } label: { Label("未達成に戻す", image: "q-undo") }
+        } else {
+            Button { achieving = item } label: { Label("達成", image: "q-check") }
+        }
+    }
+
+    private func editButton(_ item: Item) -> some View {
+        Button { editing = item } label: { Label("編集", image: "q-edit") }
+    }
+
+    @ViewBuilder private func menu(_ item: Item) -> some View {
+        Section {
+            if item.kind == .wish { achieveButton(item) }
+            editButton(item)
+            Menu {
+                Picker("カテゴリ", selection: genre(of: item)) {
+                    ForEach(genres) { Label($0.name, image: "q-\($0.icon)").tag(Optional($0.id)) }
+                    Label("その他", image: "q-shapes").tag(UUID?.none)
+                }
+            } label: {
+                Label("カテゴリを変更", image: "q-tag")
+            }
+        }
+        Section {
+            if let url = item.linkURL {
+                Button { openURL(url) } label: { Label("リンクを開く", image: "q-link") }
+            }
+            if let url = item.mapURL {
+                Button { openURL(url) } label: { Label("Google マップで開く", image: "q-map-pin") }
+            }
+        }
+        Section {
+            Button(role: .destructive) { deleting = item } label: { Label("削除", image: "q-trash") }
+        }
+    }
+
+    private func genre(of item: Item) -> Binding<UUID?> {
+        Binding { item.genre?.id } set: { id in
+            withAnimation {
+                item.genre = genres.first { $0.id == id }
+                item.updatedAt = Date()
+                try? context.save()
+            }
+        }
+    }
+}
+
+struct ItemRow: View {
+    let item: Item
+
+    var body: some View {
+        HStack(spacing: 12) {
+            ItemImage(item: item, style: .thumbnail).frame(width: 56, height: 56)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(item.title)
+                    .font(.body.weight(.semibold))
+                    .strikethrough(item.isAchieved)
+                if !detail.isEmpty {
+                    Text(detail)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .strikethrough(item.isAchieved)
+                }
+            }
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 6) {
+                QIcon(name: item.genreIcon, size: 20)
+                    .foregroundStyle(item.genreTint.color)
+                    .accessibilityElement()
+                    .accessibilityLabel(item.genreName)
+                Avatar(size: 24)
+            }
+        }
+        .opacity(item.isAchieved ? 0.5 : 1)
+        .contentShape(.rect)
+    }
+
+    /// 改行は空白にして、1行に入るだけ見せる
+    private var detail: String {
+        let memo = item.memo.split(whereSeparator: \.isNewline).joined(separator: " ")
+        return [item.date?.japanese, memo.isEmpty ? nil : memo].compactMap { $0 }.joined(separator: "・")
+    }
+}
+
+extension View {
+    func deleteAlert(_ item: Binding<Item?>, delete: @escaping (Item) -> Void) -> some View {
+        alert("削除しますか？", isPresented: item.isPresent(), presenting: item.wrappedValue) { target in
+            Button("削除", role: .destructive) { delete(target) }
+            Button("キャンセル", role: .cancel) {}
+        } message: { target in
+            Text("「\(target.title)」を削除します。元に戻せません。")
+        }
+    }
+
+    func revertAlert(_ item: Binding<Item?>) -> some View {
+        alert("未達成に戻しますか？", isPresented: item.isPresent(), presenting: item.wrappedValue) { target in
+            Button("未達成に戻す", role: target.achievedPhoto == nil ? nil : .destructive) {
+                withAnimation {
+                    target.unachieve()
+                    try? target.modelContext?.save()
+                }
+            }
+            Button("キャンセル", role: .cancel) {}
+        } message: { target in
+            Text(target.achievedPhoto == nil ? "「\(target.title)」を未達成に戻します。"
+                 : "「\(target.title)」を未達成に戻します。達成のときに添えた写真は削除され、元に戻せません。")
+        }
+    }
+}
+
+extension Binding {
+    /// 値があるあいだ true。false にすると値を消す
+    func isPresent<T>() -> Binding<Bool> where Value == T? {
+        Binding<Bool> { wrappedValue != nil } set: { if !$0 { wrappedValue = nil } }
+    }
+}

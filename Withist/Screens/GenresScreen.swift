@@ -1,11 +1,30 @@
 import SwiftData
 import SwiftUI
 
+/// 一覧の画面から、カテゴリの設定だけを開く
+struct GenresSheet: View {
+    let kind: Kind
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            GenresScreen(kind: kind)
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button { dismiss() } label: { Label("閉じる", image: "q-close") }
+                    }
+                }
+        }
+        .tint(Color.primary)
+    }
+}
+
 struct GenresScreen: View {
     let kind: Kind
 
     @Environment(\.modelContext) private var context
     @Query private var genres: [Genre]
+    @State private var mode = EditMode.inactive
     @State private var editing: Genre?
     @State private var isAdding = false
 
@@ -30,15 +49,19 @@ struct GenresScreen: View {
                 .onMove(perform: move)
                 .onDelete(perform: delete)
             } footer: {
-                Text("ジャンルを削除しても中身は消えず、「その他」に移ります。")
+                Text("カテゴリを削除しても中身は消えず、「その他」に移ります。")
             }
         }
-        .navigationTitle("\(kind.title)のジャンル")
+        .environment(\.editMode, $mode)
+        .tint(Color.brand)
+        .navigationTitle("\(kind.title)のカテゴリ")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItemGroup(placement: .primaryAction) {
-                EditButton()
-                Button { isAdding = true } label: { Label("ジャンルを追加", image: "q-plus") }
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button { withAnimation { mode = mode.isEditing ? .inactive : .active } } label: {
+                    mode.isEditing ? Label("編集を終える", image: "q-check") : Label("編集", image: "q-edit")
+                }
+                Button { isAdding = true } label: { Label("カテゴリを追加", image: "q-plus") }
             }
         }
         .sheet(item: $editing) { GenreEditor(kind: kind, genre: $0, order: $0.order) }
@@ -83,24 +106,26 @@ struct GenreEditor: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("名前") { TextField("ジャンルの名前", text: $name) }
+                Section("名前") { TextField("カテゴリの名前", text: $name) }
                 Section("色") { TintGrid(selection: $tint) }
-                Section("アイコン") { IconGrid(icons: GenreIcons.all, style: .duotone, tint: tint, selection: $icon) }
+                ForEach(IconCatalog.category, id: \.title) { group in
+                    Section(group.title) { IconGrid(icons: group.icons, style: .duotone, tint: tint, selection: $icon) }
+                }
             }
-            .navigationTitle(genre == nil ? "ジャンルを追加" : "ジャンルを編集")
+            .tint(Color.brand)
+            .navigationTitle(genre == nil ? "追加" : "編集")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                ToolbarItem(placement: .topBarLeading) {
                     Button { dismiss() } label: { Label("閉じる", image: "q-close") }
                 }
-                ToolbarItem(placement: .confirmationAction) {
+                ToolbarItem(placement: .topBarTrailing) {
                     Button(action: save) { Label("保存", image: "q-check") }
-                        .buttonStyle(.glassProminent)
-                        .tint(Color.brandFill)
                         .disabled(cleanName.isEmpty)
                 }
             }
         }
+        .tint(Color.primary)
     }
 
     private func save() {
@@ -133,7 +158,7 @@ struct IconGrid: View {
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(icon)
+                .accessibilityLabel(IconCatalog.names[icon] ?? icon)
                 .accessibilityAddTraits(selection == icon ? .isSelected : [])
             }
         }

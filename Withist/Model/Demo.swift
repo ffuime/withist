@@ -36,15 +36,32 @@ enum Demo {
         _ = add(.precious, "けんかした日も、おやすみは言う", "", "約束・ルール")
         _ = add(.precious, "えびアレルギー", "外食のときは必ず確認する。だしにも注意", "好み・覚え書き")
         _ = add(.precious, "「ゆっくりでいいよ」", "引っ越しの準備で焦っていたときの言葉", "思い出・言葉")
+        let sky = add(.wish, "屋上のプラネタリウム", "", "イベント", date: Date().addingTimeInterval(86_400 * 20))
+        sky.photo = picture(.init(width: 900, height: 1200), [.systemPurple, .systemBlue]).jpegData(compressionQuality: 0.8)
+        sky.link = "example.com/planetarium"
+        sky.reminderDays = 1
         try? context.save()
         Places.shared.setDemo([
             "demo-wide": PlacePhoto(image: picture(.init(width: 1200, height: 750), [.systemTeal, .systemGreen]), credit: "見本の撮影者"),
             "demo-tall": PlacePhoto(image: picture(.init(width: 800, height: 1100), [.systemOrange, .systemBrown]), credit: "見本の撮影者"),
         ])
+        // 通知の確認用。いまから指定した分数だけあとに知らせる
+        let defaults = UserDefaults.standard
+        if let delay = Int(defaults.string(forKey: "demoReminder") ?? "") {
+            let parts = Calendar.current.dateComponents([.hour, .minute], from: Date())
+            defaults.set((parts.hour! * 60 + parts.minute! + delay) % 1440, forKey: Reminders.timeKey)
+        } else {
+            defaults.removeObject(forKey: Reminders.timeKey)
+        }
+        precondition("ぷりん ｶﾌｪ Ａbc".searchKey == "プリン カフェ abc")
         // 一度書き出して別の入れ物に読み込み、バックアップの往復も一緒に確かめる
         let restored = empty("restored")
         let count = try! Backup.restore(Backup.export(context), into: restored.mainContext)
-        precondition(count == 12 && (try! restored.mainContext.fetchCount(FetchDescriptor<Genre>())) == 12)
+        precondition(count == 13 && (try! restored.mainContext.fetchCount(FetchDescriptor<Genre>())) == 12)
+        let copy = try! restored.mainContext.fetch(FetchDescriptor<Item>()).first { $0.id == sky.id }!
+        precondition(copy.photo == sky.photo && copy.link == sky.link && copy.reminderDays == 1 && copy.genre?.name == "イベント")
+        precondition(WebLink.url("example.com/a")?.absoluteString == "https://example.com/a" && WebLink.url("http://a.jp") != nil)
+        precondition(["", "abc", "a b.com", "javascript:alert(1)", "ftp://a.com"].allSatisfy { WebLink.url($0) == nil })
         return restored
     }
 

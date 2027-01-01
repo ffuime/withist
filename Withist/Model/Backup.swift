@@ -11,9 +11,11 @@ struct Backup: Codable {
     struct ItemData: Codable {
         var id: UUID, kind: Kind, title: String, memo: String, genreID: UUID?, placeID: String?, date: Date?
         var authorID: String, createdAt: Date, updatedAt: Date, achievedAt: Date?, achievedPhoto: Data?
+        // 2 で追加。1 のファイルにはない
+        var photo: Data?, link: String?, reminderDays: Int?, repeatsYearly: Bool?
     }
 
-    var version = 1
+    var version = 2
     var genres: [GenreData]
     var items: [ItemData]
 
@@ -23,7 +25,8 @@ struct Backup: Codable {
         }
         let items = try context.fetch(FetchDescriptor<Item>()).map {
             ItemData(id: $0.id, kind: $0.kind, title: $0.title, memo: $0.memo, genreID: $0.genre?.id, placeID: $0.placeID, date: $0.date,
-                     authorID: $0.authorID, createdAt: $0.createdAt, updatedAt: $0.updatedAt, achievedAt: $0.achievedAt, achievedPhoto: $0.achievedPhoto)
+                     authorID: $0.authorID, createdAt: $0.createdAt, updatedAt: $0.updatedAt, achievedAt: $0.achievedAt, achievedPhoto: $0.achievedPhoto,
+                     photo: $0.photo, link: $0.link, reminderDays: $0.reminderDays, repeatsYearly: $0.repeatsYearly)
         }
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
@@ -39,7 +42,7 @@ struct Backup: Codable {
         let currentGenres = try context.fetch(FetchDescriptor<Genre>())
         var genres = Dictionary(currentGenres.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         for g in backup.genres {
-            // 入れ直したアプリでは最初のジャンルのIDが変わるので、同じ名前のものにまとめる
+            // 入れ直したアプリでは最初のカテゴリのIDが変わるので、同じ名前のものにまとめる
             let existing = genres[g.id] ?? currentGenres.first { $0.kindRaw == g.kind.rawValue && $0.name == g.name }
             let genre = existing ?? Genre(id: g.id, kind: g.kind, name: g.name, icon: g.icon, tint: .brand, order: g.order)
             if existing == nil { context.insert(genre) }
@@ -66,6 +69,10 @@ struct Backup: Codable {
             item.updatedAt = i.updatedAt
             item.achievedAt = i.achievedAt
             item.achievedPhoto = i.achievedPhoto
+            item.photo = i.photo
+            item.link = i.link
+            item.reminderDays = i.reminderDays
+            item.repeatsYearly = i.repeatsYearly ?? false
         }
         try context.save()
         return backup.items.count

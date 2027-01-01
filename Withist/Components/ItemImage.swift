@@ -1,17 +1,25 @@
 import SwiftUI
 
-/// 項目の画像。達成時の写真 → 場所の写真 → ジャンルのアイコン の順に使う
+/// 項目の画像。達成時の写真 → 自分で付けた写真 → 場所の写真 → カテゴリのアイコン の順に使う
 struct ItemImage: View {
-    enum Style { case thumbnail, hero }
+    enum Style {
+        case thumbnail, card, hero
+        var maxPixel: CGFloat { self == .thumbnail ? 240 : self == .card ? 800 : 1600 }
+    }
 
     let item: Item
     let style: Style
     @State private var image: UIImage?
     @State private var credit = ""
 
-    private var source: String {
-        "\(item.id)|\(item.achievedPhoto == nil ? "" : "\(item.updatedAt.timeIntervalSince1970)")|\(item.placeID ?? "")|\(Places.shared.apiKey.hashValue)"
+    /// 手元にある写真と、それを見分ける名前
+    private var local: (data: Data, key: String)? {
+        let time = item.updatedAt.timeIntervalSince1970
+        if item.isAchieved, let data = item.achievedPhoto { return (data, "\(item.id)-achieved-\(time)") }
+        return item.photo.map { ($0, "\(item.id)-own-\(time)") }
     }
+
+    private var source: String { "\(local?.key ?? "")|\(item.placeID ?? "")|\(Places.shared.apiKey.hashValue)" }
 
     var body: some View {
         content
@@ -21,11 +29,11 @@ struct ItemImage: View {
 
     @ViewBuilder private var content: some View {
         switch style {
-        case .thumbnail:
+        case .thumbnail, .card:
             Color.clear
                 .aspectRatio(1, contentMode: .fit)
                 .overlay { picture }
-                .clipShape(.rect(cornerRadius: 12))
+                .clipShape(.rect(cornerRadius: style == .card ? 22 : 12))
                 .accessibilityHidden(true)
         case .hero:
             VStack(spacing: 10) {
@@ -63,9 +71,9 @@ struct ItemImage: View {
     }
 
     private func load() async {
-        if item.isAchieved, let data = item.achievedPhoto {
+        if let local {
             credit = ""
-            image = await Photos.image(data, key: "\(item.id)-\(item.updatedAt.timeIntervalSince1970)", maxPixel: style == .hero ? 1600 : 240)
+            image = await Photos.image(local.data, key: local.key, maxPixel: style.maxPixel)
         } else if let placeID = item.placeID {
             let photo = await Places.shared.photo(placeID)
             image = photo?.image

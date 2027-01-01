@@ -19,9 +19,6 @@ struct QIcon: View {
 
 /// 自分のアイコン
 struct Avatar: View {
-    static let icons = ["smile", "cat", "dog", "rabbit", "bear", "panda", "penguin", "fox", "hamster", "frog",
-                        "duck", "koala", "owl", "whale", "crown", "star", "heart", "user"]
-
     @AppStorage(Profile.iconKey) private var icon = "smile"
     @AppStorage(Profile.tintKey) private var tint = Tint.brand
     @AppStorage(Profile.nameKey) private var name = ""
@@ -37,7 +34,7 @@ struct Avatar: View {
     }
 }
 
-/// ジャンルのアイコンを1:1の面いっぱいに置いたもの。画像がないときに使う
+/// カテゴリのアイコンを1:1の面いっぱいに置いたもの。画像がないときに使う
 struct GenreTile: View {
     let icon: String
     let tint: Tint
@@ -53,35 +50,144 @@ struct GenreTile: View {
     }
 }
 
-enum GenreIcons {
-    static let all = ["utensils", "coffee", "cake", "ramen", "sushi", "beer", "pizza", "suitcase", "plane", "train", "car",
-                      "compass", "map-pin", "tent", "onsen", "mountain", "beach-umbrella", "wave", "flower", "cherry-blossom",
-                      "snowflake", "fireworks", "ferris-wheel", "dice", "joystick", "theater", "clapperboard", "music", "palette",
-                      "camera", "book", "soccer", "ski", "dumbbell", "shopping-bag", "gift", "ticket", "home", "sofa", "bulb",
-                      "graduation-cap", "handshake", "calendar-heart", "notebook", "message-heart", "photo-frame", "family",
-                      "baby", "pill", "ring", "trophy", "yen", "star", "heart", "shapes"]
-}
-
 struct Chip: View {
     let title: String
     var icon: String?
+    var tint = Tint.brand
     let isOn: Bool
+    let action: () -> Void
+    var longPress: (() -> Void)?
+
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if let icon { QIcon(name: icon, size: 17) }
+            Text(title).font(.subheadline.weight(.medium))
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 36)
+        .foregroundStyle(isOn ? tint.onColor(scheme) : Color.primary)
+        .contentShape(.capsule)
+        .glassEffect(isOn ? .regular.tint(tint.color).interactive() : .regular.interactive(), in: .capsule)
+        .onTapGesture(perform: action)
+        .onLongPressGesture(minimumDuration: 0.4) { longPress?() }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(isOn ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction(.default, action)
+        .accessibilityActions {
+            if let longPress { Button("複数選択", action: longPress) }
+        }
+    }
+}
+
+/// 選んだカテゴリ。空なら「すべて」
+struct CategorySelection: Equatable {
+    enum Key: Hashable { case other, genre(UUID) }
+
+    private(set) var keys: Set<Key> = []
+    /// 長押しで入る。この間は、タップで足したり外したりする
+    private(set) var isMultiple = false
+
+    var isAll: Bool { keys.isEmpty }
+
+    static func key(_ genre: Genre?) -> Key { genre.map { .genre($0.id) } ?? .other }
+
+    func contains(_ item: Item) -> Bool { keys.isEmpty || keys.contains(Self.key(item.genre)) }
+
+    mutating func clear() { self = CategorySelection() }
+
+    mutating func tap(_ key: Key) {
+        if isMultiple { toggle(key) } else { keys = keys == [key] ? [] : [key] }
+    }
+
+    mutating func longPress(_ key: Key) {
+        if isMultiple {
+            toggle(key)
+        } else {
+            isMultiple = true
+            keys.insert(key)
+        }
+    }
+
+    private mutating func toggle(_ key: Key) {
+        if keys.remove(key) == nil { keys.insert(key) }
+        if keys.isEmpty { isMultiple = false }
+    }
+
+    /// 設定で消されたカテゴリを外す
+    mutating func keep(_ genres: [Genre]) {
+        keys = keys.intersection(genres.map { .genre($0.id) } + [.other])
+        if keys.isEmpty { isMultiple = false }
+    }
+}
+
+/// 横に流せるカテゴリの列。長押しで複数選べる
+struct CategoryChips: View {
+    let genres: [Genre]
+    @Binding var selection: CategorySelection
+    /// 渡すと、いちばん右に設定のボタンが付く
+    var openSettings: (() -> Void)?
+
+    var body: some View {
+        ScrollView(.horizontal) {
+            GlassEffectContainer(spacing: 4) {
+                HStack(spacing: 8) {
+                    Chip(title: "すべて", isOn: selection.isAll) { change { $0.clear() } }
+                    ForEach(genres) { chip($0.name, icon: $0.icon, tint: $0.tint, key: .genre($0.id)) }
+                    chip("その他", icon: "shapes", tint: .gray, key: .other)
+                    if let openSettings {
+                        Button(action: openSettings) {
+                            QIcon(name: "settings-4", size: 20)
+                                .foregroundStyle(Color.primary)
+                                .frame(width: 36, height: 36)
+                                .contentShape(.circle)
+                        }
+                        .buttonStyle(.plain)
+                        .glassEffect(.regular.interactive(), in: .circle)
+                        .accessibilityLabel("カテゴリの設定")
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+        .scrollIndicators(.hidden)
+        .scrollClipDisabled()
+        .sensoryFeedback(.selection, trigger: selection)
+        .onChange(of: genres.map(\.id)) { selection.keep(genres) }
+    }
+
+    private func chip(_ title: String, icon: String, tint: Tint, key: CategorySelection.Key) -> some View {
+        Chip(title: title, icon: icon, tint: tint, isOn: selection.keys.contains(key)) {
+            change { $0.tap(key) }
+        } longPress: {
+            change { $0.longPress(key) }
+        }
+    }
+
+    private func change(_ body: (inout CategorySelection) -> Void) {
+        withAnimation { body(&selection) }
+    }
+}
+
+/// 横いっぱいに広げない、画面の主役のボタン
+struct MainButton: View {
+    let title: String
+    var icon: String?
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 6) {
-                if let icon { QIcon(name: icon, size: 17) }
-                Text(title).font(.subheadline.weight(.medium))
+            HStack(spacing: 8) {
+                if let icon { QIcon(name: icon, size: 22) }
+                Text(title)
             }
-            .padding(.horizontal, 14)
-            .frame(height: 36)
-            .foregroundStyle(isOn ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
-            .contentShape(.capsule)
+            .font(.headline)
+            .frame(width: 184, height: 38)
         }
-        .buttonStyle(.plain)
-        .glassEffect(isOn ? .regular.tint(Color.brandFill).interactive() : .regular.interactive(), in: .capsule)
-        .accessibilityAddTraits(isOn ? .isSelected : [])
+        .buttonStyle(.glassProminent)
+        .tint(Color.brandFill)
     }
 }
 
