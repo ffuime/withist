@@ -38,11 +38,10 @@ struct DrawSheet: View {
                 VStack(spacing: 12) {
                     MainButton(title: wins == 0 ? "抽選する" : "もう一度", icon: "dice") { draw(candidates) }
                         .disabled(candidates.isEmpty || isDrawing)
-                    Button("詳細を見る") {
+                    TextButton("詳細を見る") {
                         Router.shared.open = shownID
                         dismiss()
                     }
-                    .buttonStyle(.glass)
                     .opacity(hasResult ? 1 : 0)
                     .disabled(!hasResult)
                     .accessibilityHidden(!hasResult)

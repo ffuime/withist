@@ -101,15 +101,12 @@ struct SearchScreen: View {
                             QIcon(name: "search", size: 44).foregroundStyle(Color.brand)
                             Text("見つかりませんでした")
                         }
-                    } description: {
-                        Text("言葉や絞り込みを変えてみてください。")
                     }
                 }
             }
             .safeAreaBar(edge: .top, spacing: 0) { header(count: shown.count) }
             .tint(Color.brand)
             .toolbarTitleDisplayMode(.inline)
-            .toolbarVisibility(.hidden, for: .tabBar)
             .task {
                 // 画面が移り終わってからキーボードを出す
                 try? await Task.sleep(for: .milliseconds(450))

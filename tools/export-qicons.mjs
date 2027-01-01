@@ -106,18 +106,29 @@ const wrap = list => list.reduce((rows, s) => {
 }, []).join('\n            ');
 fs.writeFileSync(path.join(root, 'Withist/Components/IconCatalog.swift'), `// tools/export-qicons.mjs が書き出す。手で直さない
 enum IconCatalog {
-    struct Group {
-        let title: String
-        let icons: [String]
-    }
-
-    static let category: [Group] = [
-${groups.map(([title, names]) => `        Group(title: ${q(title)}, icons: [
-            ${wrap(names.map(q))}
-        ]),`).join('\n')}
+    /// カテゴリで選べるアイコン
+    static let category: [String] = [
+${groups.map(([title, names]) => `            // ${title}
+            ${wrap(names.map(q))}`).join('\n')}
     ]
 
-    static let avatar = [
+    /// 検索で使う言葉。カテゴリの見出し、名前、読み、関連する言葉
+    private static let words: [String: String] = [
+            ${wrap(groups.flatMap(([title, names]) => names.map(n => {
+              const i = icons.get(n);
+              return `${q(n)}: ${q([...new Set([title, i.ja, n, ...(i.y ?? []), ...(i.t ?? [])])].join(' '))}`;
+            })))}
+    ]
+
+    private static let keys = words.mapValues(\\.searchKey)
+
+    /// 空なら全部。空白で区切ると、すべてに当てはまるものに絞る
+    static func search(_ text: String) -> [String] {
+        let words = text.searchKey.split(whereSeparator: \\.isWhitespace)
+        return category.filter { icon in words.allSatisfy { keys[icon]?.contains($0) == true } }
+    }
+
+    static let avatar: [String] = [
             ${wrap(words(avatar).map(q))}
     ]
 

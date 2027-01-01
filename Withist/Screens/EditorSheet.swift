@@ -100,7 +100,7 @@ struct EditorSheet: View {
                     Button { dismiss() } label: { Label("閉じる", image: "q-close") }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button(action: save) { Label("保存", image: "q-check") }
+                    ConfirmButton(title: "保存", action: save)
                         .disabled(!canSave)
                 }
             }
@@ -137,8 +137,6 @@ struct EditorSheet: View {
                 }
                 .tint(.red)
             }
-        } footer: {
-            if placeID == nil { Text("写真を付けていないときは、場所の写真が表示されます。") }
         }
     }
 
@@ -275,11 +273,8 @@ struct PhotoRows: View {
     var body: some View {
         let isLoading = draft.isLoading
         if let image = draft.image {
-            Image(uiImage: image)
-                .resizable()
-                .scaledToFit()
+            FramedPhoto(image: image, cornerRadius: 14)
                 .frame(maxWidth: .infinity, maxHeight: 220)
-                .clipShape(.rect(cornerRadius: 14))
                 .padding(.vertical, 4)
                 .accessibilityElement()
                 .accessibilityLabel("付けた\(title)")

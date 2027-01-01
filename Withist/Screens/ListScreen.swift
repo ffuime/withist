@@ -16,6 +16,8 @@ enum SortKey: String, CaseIterable, Identifiable {
         }
     }
 
+    static func storageKey(_ kind: Kind) -> String { "sort.\(kind.rawValue)" }
+
     static func options(_ kind: Kind) -> [SortKey] {
         [.newest, .oldest, .title, .genre, .date] + (kind == .wish ? [.achieved] : [])
     }
@@ -33,6 +35,27 @@ enum SortKey: String, CaseIterable, Identifiable {
     }
 }
 
+/// 並び替えのメニュー。タブごとに覚える
+struct SortMenu: View {
+    @AppStorage private var sort: SortKey
+    private let kind: Kind
+
+    init(kind: Kind) {
+        self.kind = kind
+        _sort = AppStorage(wrappedValue: .newest, SortKey.storageKey(kind))
+    }
+
+    var body: some View {
+        Menu {
+            Picker("並び替え", selection: $sort) {
+                ForEach(SortKey.options(kind)) { Text($0.title).tag($0) }
+            }
+        } label: {
+            Label("並び替え", image: "q-sort")
+        }
+    }
+}
+
 struct ListScreen: View {
     let kind: Kind
 
@@ -40,11 +63,9 @@ struct ListScreen: View {
     @Query private var genres: [Genre]
     @AppStorage private var sort: SortKey
 
-    @State private var path: [Route] = []
     @State private var showsAchieved = false
     @State private var categories = CategorySelection()
     @State private var isAdding = false
-    @State private var isShowingSettings = false
     @State private var isShowingCategories = false
 
     init(kind: Kind) {
@@ -52,34 +73,13 @@ struct ListScreen: View {
         let raw = kind.rawValue
         _items = Query(filter: #Predicate<Item> { $0.kindRaw == raw }, sort: \.createdAt, order: .reverse)
         _genres = Query(filter: #Predicate<Genre> { $0.kindRaw == raw }, sort: \.order)
-        _sort = AppStorage(wrappedValue: .newest, "sort.\(raw)")
+        _sort = AppStorage(wrappedValue: .newest, SortKey.storageKey(kind))
     }
 
     var body: some View {
-        NavigationStack(path: $path) {
-            list
-                .tint(Color.brand)
-                .toolbarTitleDisplayMode(.inline)
-                .toolbar { toolbar }
-                .navigationDestination(for: Route.self) { route in
-                    switch route {
-                    case .item(let id):
-                        if let item = items.first(where: { $0.id == id }) { DetailScreen(item: item) }
-                    case .search:
-                        SearchScreen(kind: kind)
-                    }
-                }
-        }
-        // ツールバーのアイコンは黒(ダークでは白)。中身は list 側でブランドカラーに戻す
-        .tint(Color.primary)
-        .sheet(isPresented: $isAdding) { EditorSheet(kind: kind, item: nil, genre: selectedGenre) }
-        .sheet(isPresented: $isShowingSettings) { SettingsScreen() }
-        .sheet(isPresented: $isShowingCategories) { GenresSheet(kind: kind) }
-        .onChange(of: Router.shared.open, initial: true) { _, id in
-            guard let id, items.contains(where: { $0.id == id }) else { return }
-            path = [.item(id)]
-            Router.shared.open = nil
-        }
+        list
+            .sheet(isPresented: $isAdding) { EditorSheet(kind: kind, item: nil, genre: selectedGenre) }
+            .sheet(isPresented: $isShowingCategories) { GenresSheet(kind: kind) }
     }
 
     // MARK: 一覧
@@ -133,11 +133,9 @@ struct ListScreen: View {
                 QIcon(name: kind.icon, size: 52).foregroundStyle(Color.brand)
                 Text(emptyTitle)
             }
-        } description: {
-            Text(emptyMessage)
         } actions: {
             if !categories.isAll {
-                Button("すべて表示") { withAnimation { categories.clear() } }.buttonStyle(.glass)
+                TextButton("すべて表示") { withAnimation { categories.clear() } }
             }
         }
     }
@@ -146,28 +144,6 @@ struct ListScreen: View {
         if !categories.isAll { return "当てはまるものがありません" }
         if showsAchieved { return "達成したものはまだありません" }
         return kind == .wish ? "やりたいことを入れよう" : "大切なことを残そう"
-    }
-
-    private var emptyMessage: String {
-        if !categories.isAll { return "ほかのカテゴリを選んでみてください。" }
-        if showsAchieved { return "達成すると、写真と一緒にここに並びます。" }
-        return "右下の＋から追加できます。"
-    }
-
-    // MARK: ツールバー
-
-    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        ToolbarItemGroup(placement: .topBarTrailing) {
-            Button { path.append(.search) } label: { Label("検索", image: "q-search") }
-            Menu {
-                Picker("並び替え", selection: $sort) {
-                    ForEach(SortKey.options(kind)) { Text($0.title).tag($0) }
-                }
-            } label: {
-                Label("並び替え", image: "q-sort")
-            }
-            Button { isShowingSettings = true } label: { Label("設定", image: "q-settings") }
-        }
     }
 
     /// 追加するときに最初から選んでおくカテゴリ。1つだけ選んでいるときに使う

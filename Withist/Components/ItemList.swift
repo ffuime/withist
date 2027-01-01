@@ -1,9 +1,6 @@
 import SwiftData
 import SwiftUI
 
-/// 画面の移り先
-enum Route: Hashable { case item(UUID), search }
-
 /// 項目の並び。スワイプと長押しの操作をまとめて持ち、一覧と検索の両方で使う
 struct ItemList: View {
     let items: [Item]
@@ -15,21 +12,34 @@ struct ItemList: View {
     @State private var achieving: Item?
     @State private var reverting: Item?
     @State private var deleting: Item?
+    /// 払いきって、端まで動いて消えている行。確認をやめたら戻す
+    @State private var awayID: UUID?
+
+    private var isAsking: Bool { achieving != nil || reverting != nil || deleting != nil }
 
     var body: some View {
-        List(items) { item in
+        let items = items.filter { $0.id != awayID }
+        return List(items) { item in
             NavigationLink(value: Route.item(item.id)) { ItemRow(item: item) }
                 .navigationLinkIndicatorVisibility(.hidden)
                 .listRowSeparator(item.id == items.first?.id ? .hidden : .automatic, edges: .top)
                 .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
                 .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                    if item.kind == .wish { achieveButton(item).tint(item.isAchieved ? .gray : Color.brandFill) }
+                    // role が .destructive だと、払いきったときに行が端まで動いて消える
+                    if item.kind == .wish {
+                        achieveButton(item, role: .destructive) { awayID = item.id }
+                            .tint(item.isAchieved ? .gray : Color.brandFill)
+                    }
                     editButton(item).tint(.orange)
                 }
                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                    // role を付けると、確認の前に行が消えて見えてしまう
-                    Button { deleting = item } label: { Label("削除", image: "q-trash") }
-                        .tint(.red)
+                    Button(role: .destructive) {
+                        awayID = item.id
+                        deleting = item
+                    } label: {
+                        Label("削除", image: "q-trash")
+                    }
+                    .tint(.red)
                 }
                 .contextMenu { menu(item) }
         }
@@ -44,13 +54,31 @@ struct ItemList: View {
                 try? context.save()
             }
         }
+        .onChange(of: isAsking) {
+            guard !isAsking, awayID != nil else { return }
+            Task {
+                // 削除や達成が先に反映されるのを待つ。やめたときだけ、行が戻って見える
+                try? await Task.sleep(for: .milliseconds(80))
+                if !isAsking { withAnimation { awayID = nil } }
+            }
+        }
     }
 
-    @ViewBuilder private func achieveButton(_ item: Item) -> some View {
+    @ViewBuilder private func achieveButton(_ item: Item, role: ButtonRole? = nil, before: @escaping () -> Void = {}) -> some View {
         if item.isAchieved {
-            Button { reverting = item } label: { Label("未達成に戻す", image: "q-undo") }
+            Button(role: role) {
+                before()
+                reverting = item
+            } label: {
+                Label("未達成に戻す", image: "q-undo")
+            }
         } else {
-            Button { achieving = item } label: { Label("達成", image: "q-check") }
+            Button(role: role) {
+                before()
+                achieving = item
+            } label: {
+                Label("達成", image: "q-check")
+            }
         }
     }
 
@@ -98,17 +126,19 @@ struct ItemList: View {
 
 struct ItemRow: View {
     let item: Item
+    @ScaledMetric(relativeTo: .body) private var titleSize = 19
+    @ScaledMetric(relativeTo: .caption) private var memoSize = 12.5
 
     var body: some View {
         HStack(spacing: 12) {
             ItemImage(item: item, style: .thumbnail).frame(width: 56, height: 56)
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.title)
-                    .font(.body.weight(.semibold))
+                    .font(.system(size: titleSize, weight: .semibold))
                     .strikethrough(item.isAchieved)
                 if !detail.isEmpty {
                     Text(detail)
-                        .font(.subheadline)
+                        .font(.system(size: memoSize))
                         .foregroundStyle(.secondary)
                         .strikethrough(item.isAchieved)
                 }
@@ -155,8 +185,7 @@ extension View {
             }
             Button("キャンセル", role: .cancel) {}
         } message: { target in
-            Text(target.achievedPhoto == nil ? "「\(target.title)」を未達成に戻します。"
-                 : "「\(target.title)」を未達成に戻します。達成のときに添えた写真は削除され、元に戻せません。")
+            if target.achievedPhoto != nil { Text("達成のときに添えた写真は削除され、元に戻せません。") }
         }
     }
 }

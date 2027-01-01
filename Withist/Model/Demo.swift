@@ -54,6 +54,8 @@ enum Demo {
             defaults.removeObject(forKey: Reminders.timeKey)
         }
         precondition("ぷりん ｶﾌｪ Ａbc".searchKey == "プリン カフェ abc")
+        precondition(IconCatalog.search("") == IconCatalog.category && IconCatalog.search("らーめん").contains("ramen"))
+        precondition(IconCatalog.search("ごはん 和食").contains("onigiri") && IconCatalog.search("zzz").isEmpty)
         // 一度書き出して別の入れ物に読み込み、バックアップの往復も一緒に確かめる
         let restored = empty("restored")
         let count = try! Backup.restore(Backup.export(context), into: restored.mainContext)

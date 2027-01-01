@@ -74,6 +74,10 @@ jobs:
       - name: 操作を通す
         run: |
           set -o pipefail
+          # 画面の動き(切り替わり方)をあとから見られるように録画しておく
+          xcrun simctl io "$UDID" recordVideo --codec h264 --force shots/movie.mp4 >/dev/null 2>&1 &
+          MOVIE=$!
+          trap 'kill -INT $MOVIE; wait $MOVIE || true' EXIT
           xcodebuild test-without-building -project Withist.xcodeproj -scheme Withist \
             -destination "id=$UDID" -derivedDataPath build -parallel-testing-enabled NO \
             $(printf -- '-only-testing:WithistUITests/WithistUITests/%s ' $TESTS) 2>&1 \

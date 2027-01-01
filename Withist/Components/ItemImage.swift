@@ -55,12 +55,7 @@ struct ItemImage: View {
         }
     }
 
-    /// 縦長の写真は1:1に、横長の写真は16:9までの横長に切り抜く
-    private var ratio: CGFloat {
-        guard let size = image?.size, size.height > 0 else { return 1 }
-        let ratio = size.width / size.height
-        return ratio < 1.15 ? 1 : min(ratio, 16 / 9)
-    }
+    private var ratio: CGFloat { image?.displayRatio ?? 1 }
 
     @ViewBuilder private var picture: some View {
         if let image {
@@ -82,5 +77,28 @@ struct ItemImage: View {
             image = nil
             credit = ""
         }
+    }
+}
+
+extension UIImage {
+    /// 見せるときの縦横比。縦長の写真は1:1に、横長の写真は16:9までの横長にして、真ん中を見せる
+    var displayRatio: CGFloat {
+        guard size.height > 0 else { return 1 }
+        let ratio = size.width / size.height
+        return ratio < 1.15 ? 1 : min(ratio, 16 / 9)
+    }
+}
+
+/// 選んだ写真を、詳細画面と同じ比率で見せる
+struct FramedPhoto: View {
+    let image: UIImage
+    let cornerRadius: CGFloat
+
+    var body: some View {
+        Color.clear
+            .aspectRatio(image.displayRatio, contentMode: .fit)
+            .overlay { Image(uiImage: image).resizable().scaledToFill() }
+            .clipShape(.rect(cornerRadius: cornerRadius))
+            .contentShape(.rect)
     }
 }

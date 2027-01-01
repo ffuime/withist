@@ -191,6 +191,45 @@ struct MainButton: View {
     }
 }
 
+/// 枠のない、文字だけの小さなボタン
+struct TextButton: View {
+    let title: String
+    var icon: String?
+    let action: () -> Void
+
+    init(_ title: String, icon: String? = nil, action: @escaping () -> Void) {
+        self.title = title
+        self.icon = icon
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                if let icon { QIcon(name: icon, size: 17) }
+                Text(title)
+            }
+            .font(.subheadline.weight(.medium))
+            .padding(.horizontal, 10)
+            .frame(minHeight: 40)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.borderless)
+    }
+}
+
+/// ツールバーの決定ボタン。青い面に白いチェック
+struct ConfirmButton: View {
+    let title: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) { Label(title, image: "q-check") }
+            .buttonStyle(.glassProminent)
+            .tint(Color.brandFill)
+    }
+}
+
 extension Color {
     /// ブランドカラー。緑寄りの青
     static let brand = Color("AccentColor")

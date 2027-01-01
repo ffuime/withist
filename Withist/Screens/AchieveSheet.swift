@@ -19,13 +19,8 @@ struct AchieveSheet: View {
 
                 PhotosPicker(selection: $photo.selection, matching: .images) {
                     if let image {
-                        // 切り抜いた形がそのまま分かるように、全体を見せる
-                        Image(uiImage: image)
-                            .resizable()
-                            .scaledToFit()
-                            .clipShape(.rect(cornerRadius: 18))
+                        FramedPhoto(image: image, cornerRadius: 18)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .contentShape(.rect)
                     } else {
                         Color(.secondarySystemBackground)
                             .overlay {
@@ -34,7 +29,7 @@ struct AchieveSheet: View {
                                 } else {
                                     VStack(spacing: 10) {
                                         QIcon(name: "image-plus", size: 40)
-                                        Text("写真を添える(なくてもOK)").font(.subheadline.weight(.medium))
+                                        Text("写真を添える").font(.subheadline.weight(.medium))
                                     }
                                     .foregroundStyle(Color.brand)
                                 }
@@ -48,8 +43,8 @@ struct AchieveSheet: View {
 
                 if photo.image != nil {
                     HStack(spacing: 10) {
-                        small("切り抜く", icon: "crop") { photo.isCropping = true }
-                        small("写真を外す", icon: "trash") { photo.remove() }
+                        TextButton("切り抜く", icon: "crop") { photo.isCropping = true }
+                        TextButton("写真を外す", icon: "trash") { photo.remove() }
                     }
                 }
 
@@ -80,16 +75,5 @@ struct AchieveSheet: View {
         .cropper(photo)
         .presentationDetents([.medium, .large])
         .presentationBackground(Color(.systemBackground))
-    }
-
-    private func small(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                QIcon(name: icon, size: 17)
-                Text(title)
-            }
-            .font(.subheadline.weight(.medium))
-        }
-        .buttonStyle(.glass)
     }
 }

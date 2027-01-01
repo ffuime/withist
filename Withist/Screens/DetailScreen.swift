@@ -54,7 +54,6 @@ struct DetailScreen: View {
         }
         .tint(Color.brand)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarVisibility(.hidden, for: .tabBar)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button { isEditing = true } label: { Label("編集", image: "q-edit") }
@@ -83,12 +82,11 @@ struct DetailScreen: View {
 
     @ViewBuilder private var achievement: some View {
         if let date = item.achievedAt {
-            VStack(spacing: 14) {
+            VStack(spacing: 6) {
                 Label { Text("\(date.japanese)に達成") } icon: { QIcon(name: "check-circle", size: 22) }
                     .font(.headline)
                     .foregroundStyle(Color.brand)
-                Button("未達成に戻す") { reverting = item }
-                    .buttonStyle(.glass)
+                TextButton("未達成に戻す") { reverting = item }
             }
         } else {
             MainButton(title: "達成", icon: "check") { isAchieving = true }

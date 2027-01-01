@@ -86,7 +86,7 @@ final class WithistUITests: XCTestCase {
 
         row("湖畔のコテージ").tap()
         XCTAssertTrue(app.buttons["達成"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.tabBars.buttons["大切"].isHittable)
+        XCTAssertFalse(app.tabBars.buttons["大切"].exists && app.tabBars.buttons["大切"].isHittable)
         shot("05-detail-wide")
         app.buttons["達成"].tap()
         XCTAssertTrue(app.buttons["達成にする"].waitForExistence(timeout: 5))
@@ -133,7 +133,14 @@ final class WithistUITests: XCTestCase {
         app.buttons["切り抜く"].firstMatch.tap()
         XCTAssertTrue(app.buttons["完了"].waitForExistence(timeout: 5))
         shot("31b-crop")
+        Thread.sleep(forTimeInterval: 2)
+        shot("31b2-crop-idle")
         app.buttons["4:3"].tap()
+        Thread.sleep(forTimeInterval: 1)
+        app.buttons["16:9"].tap()
+        Thread.sleep(forTimeInterval: 1)
+        app.buttons["4:3"].tap()
+        Thread.sleep(forTimeInterval: 1)
         app.descendants(matching: .any)["切り抜く写真"].firstMatch.pinch(withScale: 2, velocity: 1)
         shot("31c-crop-zoomed")
         app.buttons["完了"].tap()
@@ -162,8 +169,19 @@ final class WithistUITests: XCTestCase {
         drag(cafe, from: 0.95, to: 0.02)
         XCTAssertTrue(app.alerts.buttons["キャンセル"].waitForExistence(timeout: 5))
         shot("12-delete")
+        XCTAssertFalse(cafe.exists, "払いきった行は端まで動いて消える")
         app.alerts.buttons["キャンセル"].tap()
+        XCTAssertTrue(cafe.waitForExistence(timeout: 5), "やめたら戻る")
+        XCTAssertTrue(app.alerts.firstMatch.waitForNonExistence(timeout: 5))
+        shot("12b-delete-cancelled")
+
+        // 右へ払い切って、達成せずに閉じても戻る
+        drag(cafe, from: 0.05, to: 0.98)
+        XCTAssertTrue(app.buttons["達成にする"].waitForExistence(timeout: 5))
+        XCTAssertFalse(cafe.exists)
+        app.buttons["閉じる"].firstMatch.tap()
         XCTAssertTrue(cafe.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["達成にする"].waitForNonExistence(timeout: 5))
 
         // 右へ払い切る → 達成
         drag(cafe, from: 0.05, to: 0.98)
@@ -236,6 +254,17 @@ final class WithistUITests: XCTestCase {
         app.buttons["ごはん"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["編集"].waitForExistence(timeout: 5))
         shot("26-genre-editor")
+        let search = app.textFields["アイコンを検索"]
+        for _ in 0..<3 where !search.isHittable { app.swipeUp(velocity: .slow) }
+        search.tap()
+        search.typeText("ramen")
+        XCTAssertTrue(app.buttons["ラーメン"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["コーヒー"].exists)
+        shot("27-icon-search")
+        app.buttons["ラーメン"].tap()
+        app.buttons["保存"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["編集"].waitForNonExistence(timeout: 5))
+        shot("28-icon-changed")
     }
 
     func testSearch() {

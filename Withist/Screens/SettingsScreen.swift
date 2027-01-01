@@ -42,8 +42,6 @@ struct SettingsScreen: View {
                     DatePicker(selection: reminderTime, displayedComponents: .hourAndMinute) { row("知らせる時刻", icon: "bell") }
                 } header: {
                     Text("通知")
-                } footer: {
-                    Text("日付を入れた項目を、この時刻に知らせます。知らせる日は項目ごとに選べます。")
                 }
 
                 Section("場所") {
@@ -61,8 +59,6 @@ struct SettingsScreen: View {
                     Button { isImporting = true } label: { row("読み込む", icon: "download") }
                 } header: {
                     Text("バックアップ")
-                } footer: {
-                    Text("データはこのiPhoneの中だけにあり、アプリを消すと一緒に消えます。ときどき書き出しておくと安心です。")
                 }
 
                 Section("このアプリ") {
@@ -183,22 +179,18 @@ struct PlacesSettingsScreen: View {
                 switch status {
                 case .ok: Text("接続できました。").foregroundStyle(.green)
                 case .failed(let reason): Text(reason).foregroundStyle(.red)
-                default: Text("Google Cloudで「Places API (New)」を有効にしたキーを入れてください。キーはこのiPhoneの中だけに保存します。")
+                default: Text("「Places API (New)」を有効にしたキー")
                 }
             }
 
             Section {
                 LabeledContent("今月の写真取得", value: "\(Places.shared.photoCount) / \(Places.monthlyLimit)回")
-            } footer: {
-                Text("写真の無料枠は月1,000回です。上限に達すると、翌月まで写真の代わりにカテゴリのアイコンを表示します。数えるのはこのiPhoneの分だけです。")
             }
 
             Section {
                 Text(bundleID).font(.footnote.monospaced()).textSelection(.enabled)
             } header: {
                 Text("バンドルID")
-            } footer: {
-                Text("キーの制限で「iOSアプリ」を選ぶときは、このIDを登録してください。")
             }
         }
         .tint(Color.brand)

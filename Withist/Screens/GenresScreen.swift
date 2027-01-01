@@ -48,8 +48,6 @@ struct GenresScreen: View {
                 }
                 .onMove(perform: move)
                 .onDelete(perform: delete)
-            } footer: {
-                Text("カテゴリを削除しても中身は消えず、「その他」に移ります。")
             }
         }
         .environment(\.editMode, $mode)
@@ -91,6 +89,7 @@ struct GenreEditor: View {
     @State private var name: String
     @State private var icon: String
     @State private var tint: Tint
+    @State private var search = ""
 
     init(kind: Kind, genre: Genre?, order: Int) {
         self.kind = kind
@@ -108,8 +107,27 @@ struct GenreEditor: View {
             Form {
                 Section("名前") { TextField("カテゴリの名前", text: $name) }
                 Section("色") { TintGrid(selection: $tint) }
-                ForEach(IconCatalog.category, id: \.title) { group in
-                    Section("アイコン・\(group.title)") { IconGrid(icons: group.icons, style: .duotone, tint: tint, selection: $icon) }
+                Section("アイコン") {
+                    HStack(spacing: 10) {
+                        QIcon(name: "search", size: 20).foregroundStyle(.secondary)
+                        TextField("アイコンを検索", text: $search)
+                            .autocorrectionDisabled()
+                            .submitLabel(.search)
+                        if !search.isEmpty {
+                            Button { search = "" } label: {
+                                QIcon(name: "close", size: 18).foregroundStyle(.secondary).frame(width: 32, height: 32).contentShape(.rect)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("入力を消す")
+                        }
+                    }
+                    let icons = IconCatalog.search(search)
+                    if icons.isEmpty {
+                        Text("見つかりませんでした").foregroundStyle(.secondary)
+                    } else {
+                        IconGrid(icons: icons, style: .duotone, tint: tint, selection: $icon)
+                            .listRowSeparator(.hidden, edges: .bottom)
+                    }
                 }
             }
             .tint(Color.brand)
@@ -120,7 +138,7 @@ struct GenreEditor: View {
                     Button { dismiss() } label: { Label("閉じる", image: "q-close") }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button(action: save) { Label("保存", image: "q-check") }
+                    ConfirmButton(title: "保存", action: save)
                         .disabled(cleanName.isEmpty)
                 }
             }
