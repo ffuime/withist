@@ -405,6 +405,11 @@ final class WithistUITests: XCTestCase {
             }
             if !changes.isEmpty { XCTAssertEqual((reply["accepted"] as? [String])?.count, changes.count) }
             rev = reply["rev"] as! Int
+            // 自分が送ったものは返ってこないので、控えに入れる
+            for c in changes {
+                let data = try (c["data"] as? String).map { try XCTUnwrap(JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: String]) }
+                records[c["id"] as! String] = (rev, c["type"] as! String, data)
+            }
         }
         func text(_ fields: [String: String]?) throws -> Any {
             try fields.map { String(decoding: try JSONSerialization.data(withJSONObject: $0), as: UTF8.self) } ?? NSNull()
