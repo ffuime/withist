@@ -192,7 +192,7 @@ final class Places {
     }
 
     /// Google マップで開くリンク(APIは使わない)
-    static func mapURL(placeID: String, title: String) -> URL? {
+    nonisolated static func mapURL(placeID: String, title: String) -> URL? {
         var parts = URLComponents(string: "https://www.google.com/maps/search/")
         parts?.queryItems = [URLQueryItem(name: "api", value: "1"), URLQueryItem(name: "query", value: title),
                              URLQueryItem(name: "query_place_id", value: placeID)]

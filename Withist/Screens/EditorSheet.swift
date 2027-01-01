@@ -273,6 +273,7 @@ struct PhotoRows: View {
     @Bindable var draft: PhotoDraft
 
     var body: some View {
+        let isLoading = draft.isLoading
         if let image = draft.image {
             Image(uiImage: image)
                 .resizable()
@@ -291,7 +292,7 @@ struct PhotoRows: View {
             PhotosPicker(selection: $draft.selection, matching: .images) {
                 HStack {
                     FormLabel(title: "\(title)を追加", icon: "image-plus")
-                    if draft.isLoading {
+                    if isLoading {
                         Spacer()
                         ProgressView()
                     }

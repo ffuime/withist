@@ -9,6 +9,7 @@ struct AchieveSheet: View {
     @State private var photo = PhotoDraft()
 
     var body: some View {
+        let image = photo.image, isLoading = photo.isLoading
         NavigationStack {
             VStack(spacing: 18) {
                 Text(item.title)
@@ -19,9 +20,9 @@ struct AchieveSheet: View {
                 PhotosPicker(selection: $photo.selection, matching: .images) {
                     Color(.secondarySystemBackground)
                         .overlay {
-                            if let image = photo.image {
+                            if let image {
                                 Image(uiImage: image).resizable().scaledToFill()
-                            } else if photo.isLoading {
+                            } else if isLoading {
                                 ProgressView()
                             } else {
                                 VStack(spacing: 10) {
